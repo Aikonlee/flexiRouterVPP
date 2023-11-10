@@ -274,6 +274,7 @@ ipsec_tun_protect_input_inline (vlib_main_t * vm, vlib_node_runtime_t * node,
 		}
 	      else
 		{
+		  clib_warning("NO matching tunnel: src_address %U spi %lx ", format_ip4_address, &ip40->src_address, esp0->spi);
 		  next[0] = ipsec_ip4_if_no_tunnel (node, b[0], esp0, ip40);
 		  vlib_buffer_advance (b[0], -buf_rewind0);
 		  n_no_tunnel++;

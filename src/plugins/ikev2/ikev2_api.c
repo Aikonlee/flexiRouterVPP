@@ -976,7 +976,7 @@ vl_api_ikev2_initiate_sa_init_t_handler (vl_api_ikev2_initiate_sa_init_t * mp)
   clib_error_t *error;
 
   u8 *tmp = format (0, "%s", mp->name);
-
+//  clib_warning ("call ikev2_initiate_sa_init profile %s ", tmp);
   error = ikev2_initiate_sa_init (vm, tmp);
   vec_free (tmp);
   if (error)

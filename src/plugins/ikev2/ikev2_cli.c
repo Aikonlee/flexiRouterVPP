@@ -901,6 +901,7 @@ ikev2_initiate_command_fn (vlib_main_t * vm,
     {
       if (unformat (line_input, "sa-init %U", unformat_ikev2_token, &name))
 	{
+    clib_warning ("call ikev2_initiate_sa_init profile %s ", name);
 	  r = ikev2_initiate_sa_init (vm, name);
 	  goto done;
 	}
