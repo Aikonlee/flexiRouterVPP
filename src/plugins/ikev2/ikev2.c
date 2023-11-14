@@ -5992,12 +5992,7 @@ ikev2_mngr_process_fn (vlib_main_t * vm, vlib_node_runtime_t * rt,
             ikev2_set_state (sa, IKEV2_STATE_DELETED);
           }
 
-          if (sa->state == IKEV2_STATE_SA_INIT) {
-            if (vec_len(sa->childs) > 0) {
-              ikev2_set_state (sa, IKEV2_STATE_DELETED);
-            }
-          }
-          else if (sa->state == IKEV2_STATE_AUTHENTICATED) {
+          if (sa->state == IKEV2_STATE_AUTHENTICATED) {
             if (vec_len(sa->childs) == 0) {
               ikev2_set_state (sa, IKEV2_STATE_DELETED);
               continue;
