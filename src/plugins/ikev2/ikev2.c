@@ -5985,6 +5985,12 @@ ikev2_mngr_process_fn (vlib_main_t * vm, vlib_node_runtime_t * rt,
             continue;
           }
 
+          if (sa->state == IKEV2_STATE_SA_INIT && 
+              pool_is_free_index (km->profiles, sa->profile_index))
+          {
+            ikev2_set_state (sa, IKEV2_STATE_DELETED);
+          }
+
           if (sa->state == IKEV2_STATE_AUTH_FAILED ||
               sa->state == IKEV2_STATE_NO_PROPOSAL_CHOSEN ||
               sa->state == IKEV2_STATE_UNKNOWN)
