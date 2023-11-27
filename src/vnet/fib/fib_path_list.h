@@ -154,6 +154,8 @@ extern index_t fib_path_list_get_urpf(fib_node_index_t path_list_index);
 extern index_t fib_path_list_get_adj(fib_node_index_t path_list_index,
 				     fib_forward_chain_type_t type);
 
+extern void fib_path_list_validate_urpf(fib_node_index_t path_list_index);
+
 extern u32 fib_path_list_child_add(fib_node_index_t pl_index,
 				   fib_node_type_t type,
 				   fib_node_index_t child_index);
