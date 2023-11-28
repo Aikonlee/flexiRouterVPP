@@ -216,6 +216,14 @@ nat44_ed_match_1to1_acls (u32 acl_lc, vlib_buffer_t *b,
                         acl_value, vec_len (sm->nat44_1to1_acl_actions));
           return 1;
         }
+
+      /* Skip 1to1 NAT for packets destined to the interface address */
+      ip4_header_t * ip = vlib_buffer_get_current (b);
+      ip4_address_t *addr = ip4_interface_first_address
+        (sm->ip4_main, vnet_buffer (b)->sw_if_index[VLIB_RX], 0);
+      if ((addr) && (addr->as_u32 == ip->dst_address.as_u32))
+        return 1;
+
       /*
        * Match Found - apply NAT based on acl_value (action field of ACL)
        *
@@ -224,7 +232,6 @@ nat44_ed_match_1to1_acls (u32 acl_lc, vlib_buffer_t *b,
        * For example, if acl_value is 3, then the action configured in
        * sm->nat44_1to1_acl_actions[3] shall be applied.
        */
-      ip4_header_t * ip = vlib_buffer_get_current (b);
       nat44_1to1_acl_action_t *action = &sm->nat44_1to1_acl_actions[acl_value];
       nat44_get_1to1_nat_addr (action->nat_src_prefix, action->src_prefix_len,
                                ip->src_address, out_src_addr);
