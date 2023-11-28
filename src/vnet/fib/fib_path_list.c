@@ -432,6 +432,16 @@ fib_path_list_mk_urpf (fib_path_list_t *path_list)
     fib_urpf_list_bake(path_list->fpl_urpf);
 }
 
+void fib_path_list_validate_urpf (fib_node_index_t path_list_index)
+{
+    fib_path_list_t *path_list = fib_path_list_get(path_list_index);
+
+    if (path_list->fpl_urpf != INDEX_INVALID)
+        return;
+    path_list->fpl_urpf = fib_urpf_list_alloc_and_lock();
+}
+
+
 /**
  * @brief Contribute (add) this path list's uRPF list. This allows the child
  * to construct an aggregate list.
