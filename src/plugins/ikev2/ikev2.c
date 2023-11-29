@@ -4315,7 +4315,7 @@ ikev2_cleanup_profile_sessions (ikev2_main_t * km, ikev2_profile_t * p)
     {
       sa = pool_elt_at_index (tkm->sas, sai[0]);
 #ifdef FLEXIWAN_FEATURE
-      ikev2_initiate_delete_ike_sa_internal (km->vlib_main, tkm, sa, 1, 1);
+      ikev2_initiate_delete_ike_sa_internal (km->vlib_main, tkm, sa, sa->is_initiator, 1);
 #else
       ikev2_initiate_delete_ike_sa_internal (km->vlib_main, tkm, sa, 1);
 #endif
