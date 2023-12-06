@@ -3450,6 +3450,7 @@ ikev2_node_internal (vlib_main_t * vm,
 			{
 #ifdef FLEXIWAN_FEATURE
 			  ikev2_complete_sa_data (sa0, sai, 1);
+        sa0->init_response_received_time = vlib_time_now (vm) + 5;
 #else
 			  ikev2_complete_sa_data (sa0, sai);
 #endif
@@ -3518,7 +3519,6 @@ ikev2_node_internal (vlib_main_t * vm,
 #ifdef FLEXIWAN_FEATURE
 		  clib_atomic_bool_cmp_and_swap
 			  (&sa0->auth_response_received, 0, 1);
-      sa0->auth_response_received_time = vlib_time_now (vm) + 5;
 #endif
 
 	      sa0->dst_port = clib_net_to_host_u16 (udp0->src_port);
@@ -6072,8 +6072,15 @@ ikev2_mngr_process_fn (vlib_main_t * vm, vlib_node_runtime_t * rt,
             continue;
           }
 
-          if (sa->auth_response_received && now > sa->auth_response_received_time)
+          clib_warning("sa->init_response_received  %u", sa->init_response_received);
+          clib_warning("sa->auth_response_received  %u", sa->auth_response_received);
+          clib_warning("now %f", now);
+          clib_warning("sa->init_response_received_time  %f", sa->init_response_received_time);
+
+          if (sa->init_response_received && !sa->auth_response_received && 
+              now > sa->init_response_received_time)
           {
+            clib_warning("DELETED");
             ikev2_set_state (sa, IKEV2_STATE_DELETED);
           }
 
