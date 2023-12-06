@@ -516,7 +516,7 @@ typedef struct
   u8 init_response_received;
 #ifdef FLEXIWAN_FEATURE
   u8 auth_response_received;
-  f64 init_response_received_time;
+  f64 auth_response_received_time;
 #endif
 
   ikev2_child_sa_t *childs;
