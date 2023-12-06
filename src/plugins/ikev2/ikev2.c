@@ -3518,6 +3518,7 @@ ikev2_node_internal (vlib_main_t * vm,
 #ifdef FLEXIWAN_FEATURE
 		  clib_atomic_bool_cmp_and_swap
 			  (&sa0->auth_response_received, 0, 1);
+      sa0->auth_response_received_time = vlib_time_now (vm) + 5;
 #endif
 
 	      sa0->dst_port = clib_net_to_host_u16 (udp0->src_port);
@@ -4067,7 +4068,7 @@ ikev2_send_ike (vlib_main_t * vm, ip_address_t * src, ip_address_t * dst,
   vlib_frame_t *f;
   u32 *to_next;
 
-  clib_warning("sw_if_index %u", sw_if_index);
+  clib_warning("SENDING to sw_if_index %u", sw_if_index);
 
   b0 = vlib_get_buffer (vm, bi0);
   vlib_buffer_advance (b0, -sizeof (udp_header_t));
@@ -5873,34 +5874,7 @@ ikev2_process_pending_sa_init (ikev2_main_t * km)
 static void
 ikev2_process_pending_auth_one (ikev2_main_t * km, ikev2_sa_t * sa)
 {
-  ikev2_profile_t *p;
   u32 bi0;
-  u8 *nat_sha, *np;
-
-  if (ip_address_is_zero (&sa->iaddr))
-    {
-      p = pool_elt_at_index (km->profiles, sa->profile_index);
-      if (!ikev2_get_if_address (p->responder.sw_if_index,
-				 ip_addr_version (&p->responder.addr),
-				 &sa->iaddr))
-	return;
-
-      /* update NAT detection payload */
-      np =
-	ikev2_find_ike_notify_payload
-	((ike_header_t *) sa->last_sa_init_req_packet_data,
-	 IKEV2_NOTIFY_MSG_NAT_DETECTION_SOURCE_IP);
-      if (np)
-	{
-	  nat_sha =
-	    ikev2_compute_nat_sha1 (clib_host_to_net_u64 (sa->ispi),
-				    clib_host_to_net_u64 (sa->rspi),
-				    &sa->iaddr,
-				    clib_host_to_net_u16 (IKEV2_PORT));
-	  clib_memcpy_fast (np, nat_sha, vec_len (nat_sha));
-	  vec_free (nat_sha);
-	}
-    }
 
   if (vlib_buffer_alloc (km->vlib_main, &bi0, 1) != 1)
     return;
@@ -6096,6 +6070,11 @@ ikev2_mngr_process_fn (vlib_main_t * vm, vlib_node_runtime_t * rt,
             sa->is_expired = 1;
             sa->time_to_expiration = 0;
             continue;
+          }
+
+          if (sa->auth_response_received && now > sa->auth_response_received_time)
+          {
+            ikev2_set_state (sa, IKEV2_STATE_DELETED);
           }
 
           if (sa->state == IKEV2_STATE_AUTH_FAILED ||
