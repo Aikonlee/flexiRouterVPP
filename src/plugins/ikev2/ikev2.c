@@ -3520,8 +3520,11 @@ ikev2_node_internal (vlib_main_t * vm,
 			  (&sa0->auth_response_received, 0, 1);
 #endif
 
+        clib_warning("AUTH request received");
+
 	      sa0->dst_port = clib_net_to_host_u16 (udp0->src_port);
 	      res = ikev2_process_auth_req (vm, sa0, ike0, rlen);
+        clib_warning("res %d", res);
 	      if (res)
         {
 		ikev2_sa_auth (sa0);
@@ -3531,6 +3534,7 @@ ikev2_node_internal (vlib_main_t * vm,
 					     IKEV2_ERROR_MALFORMED_PACKET, 1);
 	      if (sa0->state == IKEV2_STATE_AUTHENTICATED)
 		{
+      clib_warning("ikev2_initial_contact_cleanup");
 		  ikev2_initial_contact_cleanup (ptd, sa0);
 		  ikev2_sa_match_ts (sa0);
 		  if (sa0->state != IKEV2_STATE_TS_UNACCEPTABLE)
@@ -5888,7 +5892,7 @@ ikev2_process_pending_auth_one (ikev2_main_t * km, ikev2_sa_t * sa)
       /* update NAT detection payload */
       np =
 	ikev2_find_ike_notify_payload
-	((ike_header_t *) sa->last_sa_init_req_packet_data,
+	((ike_header_t *) sa->last_res_packet_data,
 	 IKEV2_NOTIFY_MSG_NAT_DETECTION_SOURCE_IP);
       if (np)
 	{
@@ -5906,6 +5910,11 @@ ikev2_process_pending_auth_one (ikev2_main_t * km, ikev2_sa_t * sa)
     return;
 
   vlib_buffer_t *b = vlib_get_buffer (km->vlib_main, bi0);
+  ike_header_t *tmp = (ike_header_t *) sa->last_res_packet_data;
+  sa->last_msg_id++;
+  clib_warning("sa->last_msg_id %u", sa->last_msg_id);
+  tmp->msgid = clib_host_to_net_u32 (sa->last_msg_id);
+
   clib_memcpy_fast (vlib_buffer_get_current (b),
 		    sa->last_res_packet_data,
 		    vec_len (sa->last_res_packet_data));
