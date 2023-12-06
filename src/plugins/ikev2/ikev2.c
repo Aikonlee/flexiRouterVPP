@@ -1336,6 +1336,8 @@ ikev2_process_auth_req (vlib_main_t * vm, ikev2_sa_t * sa,
 		       ip_addr_v4 (&sa->iaddr).as_u32,
 		       ip_addr_version (&sa->raddr) == AF_IP4);
 
+  clib_warning("Received AUTH request");
+
   ikev2_calc_keys (sa);
 
   plaintext = ikev2_decrypt_sk_payload (sa, ike, &payload, len, &dlen);
@@ -3167,6 +3169,7 @@ ikev2_del_sa_init_from_main (u64 * ispi)
   if (p)
     {
       ikev2_sa_t *sai = pool_elt_at_index (km->sais, p[0]);
+      clib_warning("sai->sw_if_index %u", sai->sw_if_index);
       hash_unset (km->sa_by_ispi, sai->ispi);
       ikev2_sa_free_all_vec (sai);
       pool_put (km->sais, sai);
@@ -3176,6 +3179,7 @@ ikev2_del_sa_init_from_main (u64 * ispi)
 static void
 ikev2_del_sa_init (u64 ispi)
 {
+  clib_warning("ispi %lu", ispi);
   vl_api_rpc_call_main_thread (ikev2_del_sa_init_from_main, (u8 *) & ispi,
 			       sizeof (ispi));
 }
@@ -3251,6 +3255,8 @@ ikev2_generate_sa_init_data_and_log (ikev2_sa_t * sa)
   else if (rc == IKEV2_GENERATE_SA_INIT_ERR_UNSUPPORTED_DH)
     ikev2_elog_error (IKEV2_GENERATE_SA_INIT_OK_ERR_UNSUPP_STR);
 }
+
+static bool skip_auth = true;
 
 static_always_inline uword
 ikev2_node_internal (vlib_main_t * vm,
@@ -3502,10 +3508,24 @@ ikev2_node_internal (vlib_main_t * vm,
 		  goto dispatch0;
 		}
 
+      if (skip_auth)
+  {
+    clib_warning("SKIP AUTH request");
+    skip_auth = false;
+    goto dispatch0;
+  }
+
+#ifdef FLEXIWAN_FEATURE
+		  clib_atomic_bool_cmp_and_swap
+			  (&sa0->auth_response_received, 0, 1);
+#endif
+
 	      sa0->dst_port = clib_net_to_host_u16 (udp0->src_port);
 	      res = ikev2_process_auth_req (vm, sa0, ike0, rlen);
 	      if (res)
+        {
 		ikev2_sa_auth (sa0);
+        }
 	      else
 		vlib_node_increment_counter (vm, node->node_index,
 					     IKEV2_ERROR_MALFORMED_PACKET, 1);
@@ -3525,8 +3545,13 @@ ikev2_node_internal (vlib_main_t * vm,
 #endif
 		}
 
+#ifdef FLEXIWAN_FEATURE
+	      if (sa0->state == IKEV2_STATE_AUTHENTICATED)
+        {
+#endif
 	      if (sa0->is_initiator)
 		{
+      clib_warning("ispi %lu", sa0->ispi);
 		  ikev2_del_sa_init (sa0->ispi);
 		}
 	      else
@@ -3538,6 +3563,9 @@ ikev2_node_internal (vlib_main_t * vm,
 						 IKEV2_ERROR_NO_BUFF_SPACE,
 						 1);
 		}
+#ifdef FLEXIWAN_FEATURE
+	      }
+#endif
 	    }
 	}
       else if (ike0->exchange == IKEV2_EXCHANGE_INFORMATIONAL)
@@ -4039,6 +4067,8 @@ ikev2_send_ike (vlib_main_t * vm, ip_address_t * src, ip_address_t * dst,
   vlib_frame_t *f;
   u32 *to_next;
 
+  clib_warning("sw_if_index %u", sw_if_index);
+
   b0 = vlib_get_buffer (vm, bi0);
   vlib_buffer_advance (b0, -sizeof (udp_header_t));
   udp0 = vlib_buffer_get_current (b0);
@@ -4297,6 +4327,7 @@ ikev2_cleanup_profile_sessions (ikev2_main_t * km, ikev2_profile_t * p)
   {
     sa = pool_elt_at_index (km->sais, sai[0]);
     ikev2_sa_free_all_vec (sa);
+    clib_warning("sa->profile_index %u", sa->profile_index);
     hash_unset (km->sa_by_ispi, sa->ispi);
     pool_put (km->sais, sa);
   }
@@ -5117,6 +5148,7 @@ ikev2_initiate_sa_init (vlib_main_t * vm, u8 * name)
   ikev2_sa_t *sa0 = 0;
   pool_get (km->sais, sa0);
   clib_memcpy_fast (sa0, &sa, sizeof (*sa0));
+  clib_warning("sa0->profile_index %u", sa0->profile_index);
   hash_set (km->sa_by_ispi, sa0->ispi, sa0 - km->sais);
 
   if (valid_ip)
@@ -5420,6 +5452,8 @@ ikev2_sa_del (ikev2_profile_t * p, u32 sw_if_index)
   ikev2_main_per_thread_data_t *tkm;
   p->responder.sw_if_index = ~0;
 
+  clib_warning("sw_if_index %u", sw_if_index);
+
   vec_foreach (tkm, km->per_thread_data)
   {
     /* *INDENT-OFF* */
@@ -5461,6 +5495,8 @@ ikev2_sw_interface_add_del (vnet_main_t * vnm, u32 sw_if_index, u32 is_add)
 {
   ikev2_main_t *km = &ikev2_main;
   ikev2_profile_t *p;
+
+  clib_warning("sw_if_index %u, is_add %u", sw_if_index, is_add);
 
   if (is_add)
     return 0;
@@ -5823,6 +5859,7 @@ ikev2_process_pending_sa_init (ikev2_main_t * km)
   /* *INDENT-OFF* */
   hash_foreach (ispi, sai, km->sa_by_ispi,
   ({
+    clib_warning("sai %u", sai);
     sa = pool_elt_at_index (km->sais, sai);
     if (sa->init_response_received)
       continue;
@@ -5831,6 +5868,82 @@ ikev2_process_pending_sa_init (ikev2_main_t * km)
   }));
   /* *INDENT-ON* */
 }
+
+#ifdef FLEXIWAN_FEATURE
+static void
+ikev2_process_pending_auth_one (ikev2_main_t * km, ikev2_sa_t * sa)
+{
+  ikev2_profile_t *p;
+  u32 bi0;
+  u8 *nat_sha, *np;
+
+  if (ip_address_is_zero (&sa->iaddr))
+    {
+      p = pool_elt_at_index (km->profiles, sa->profile_index);
+      if (!ikev2_get_if_address (p->responder.sw_if_index,
+				 ip_addr_version (&p->responder.addr),
+				 &sa->iaddr))
+	return;
+
+      /* update NAT detection payload */
+      np =
+	ikev2_find_ike_notify_payload
+	((ike_header_t *) sa->last_sa_init_req_packet_data,
+	 IKEV2_NOTIFY_MSG_NAT_DETECTION_SOURCE_IP);
+      if (np)
+	{
+	  nat_sha =
+	    ikev2_compute_nat_sha1 (clib_host_to_net_u64 (sa->ispi),
+				    clib_host_to_net_u64 (sa->rspi),
+				    &sa->iaddr,
+				    clib_host_to_net_u16 (IKEV2_PORT));
+	  clib_memcpy_fast (np, nat_sha, vec_len (nat_sha));
+	  vec_free (nat_sha);
+	}
+    }
+
+  if (vlib_buffer_alloc (km->vlib_main, &bi0, 1) != 1)
+    return;
+
+  vlib_buffer_t *b = vlib_get_buffer (km->vlib_main, bi0);
+  clib_memcpy_fast (vlib_buffer_get_current (b),
+		    sa->last_res_packet_data,
+		    vec_len (sa->last_res_packet_data));
+
+  ikev2_send_ike (km->vlib_main, &sa->iaddr, &sa->raddr, bi0,
+		  vec_len (sa->last_res_packet_data),
+		  ikev2_get_port (sa), IKEV2_PORT, sa->sw_if_index, sa);
+}
+
+static void
+ikev2_process_pending_auth (ikev2_main_t * km)
+{
+  u32 sai;
+  u64 ispi;
+  ikev2_sa_t *sa;
+
+  /* *INDENT-OFF* */
+  hash_foreach (ispi, sai, km->sa_by_ispi,
+  ({
+    clib_warning("sai %u", sai);
+    sa = pool_elt_at_index (km->sais, sai);
+
+    clib_warning("sa->init_response_received %u", sa->init_response_received);
+    clib_warning("sa->auth_response_received %u", sa->auth_response_received);
+
+    if (!sa->init_response_received)
+      continue;
+
+    if (sa->auth_response_received)
+      continue;
+
+    ikev2_process_pending_auth_one (km, sa);
+
+    clib_warning("SENT AUTH");
+  }));
+  /* *INDENT-ON* */
+}
+#endif
 
 static void
 ikev2_send_informational_request (ikev2_sa_t * sa)
@@ -6044,7 +6157,13 @@ ikev2_mngr_process_fn (vlib_main_t * vm, vlib_node_runtime_t * rt,
       }
       /* *INDENT-ON* */
 
+      clib_warning("process_pending");
+
       ikev2_process_pending_sa_init (km);
+
+#ifdef FLEXIWAN_FEATURE
+      ikev2_process_pending_auth (km);
+#endif
 
       vlib_worker_thread_barrier_release (vm);
     }

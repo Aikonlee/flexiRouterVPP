@@ -514,6 +514,9 @@ typedef struct
   u32 old_remote_id;
   u8 old_remote_id_present;
   u8 init_response_received;
+#ifdef FLEXIWAN_FEATURE
+  u8 auth_response_received;
+#endif
 
   ikev2_child_sa_t *childs;
 
