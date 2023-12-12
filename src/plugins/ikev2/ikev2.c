@@ -5992,7 +5992,17 @@ ikev2_mngr_process_fn (vlib_main_t * vm, vlib_node_runtime_t * rt,
             ikev2_set_state (sa, IKEV2_STATE_DELETED);
           }
 
-          if (sa->state == IKEV2_STATE_AUTHENTICATED) {
+          if (sa->state == IKEV2_STATE_SA_INIT) {
+            if (sa->time_init_succeded) {
+              if (now > sa->time_init_succeded) {
+                ikev2_set_state (sa, IKEV2_STATE_DELETED);
+              }
+            }
+            else {
+              sa->time_init_succeded = now + 10;
+            }
+          }
+          else if (sa->state == IKEV2_STATE_AUTHENTICATED) {
             if (vec_len(sa->childs) == 0) {
               ikev2_set_state (sa, IKEV2_STATE_DELETED);
               continue;
@@ -6024,6 +6034,10 @@ ikev2_mngr_process_fn (vlib_main_t * vm, vlib_node_runtime_t * rt,
           vec_foreach (chld, sa->childs)
           {
             ikev2_delete_tunnel_interface (km->vnet_main, sa, chld);
+          }
+
+          if (sa->is_initiator) {
+            ikev2_del_sa_init_from_main(&sa->ispi);
           }
           ikev2_delete_sa (tkm, sa);
         }
