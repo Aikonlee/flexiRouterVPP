@@ -958,10 +958,22 @@ fib_path_list_copy_and_path_add (fib_node_index_t orig_path_list_index,
     }
     vec_foreach(rpath, rpaths)
     {
-        int duplicate = 0;
+//        int duplicate = 0;
 
         new_path_index = fib_path_create(path_list_index, rpath);
 
+#ifndef FLEXIWAN_FIX
+        /* FRR & Linux might install two routes that are identical for FIB:
+                192.168.235.0/24 via 192.168.235.1 oif 53 protocol=RTPROT_BGP metric 0
+                192.168.235.0/24 via 192.168.235.1 oif 53 protocol=DHCP metric 20
+           In this case the original code installs only one route (only one path into entry path-list).
+           As a result, when FRR or Linux removes one of these routes, while leaving another alive,
+           the route is removed from FIB, leaving FIB and Kernel out of sync.
+                To solve this problem we just remove duplication check, enabling thus FIB to have entries
+           with "identical" paths.
+                That might explode the PATH database. If that happens,
+           let's replace duplications with refCounter.
+        */
         vec_foreach(orig_path_index, orig_path_list->fpl_paths)
         {
             /*
@@ -982,6 +994,7 @@ fib_path_list_copy_and_path_add (fib_node_index_t orig_path_list_index,
             fib_path_destroy(new_path_index);
         }
         else
+#endif /*#ifndef FLEXIWAN_FIX*/
         {
             path_list->fpl_paths[pi++] = new_path_index;
         }
