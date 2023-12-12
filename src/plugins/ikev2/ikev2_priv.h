@@ -536,6 +536,10 @@ typedef struct
 #ifdef FLEXIWAN_FEATURE
   bool pfs;
 #endif
+
+#ifdef FLEXIWAN_FEATURE
+  f64 time_init_succeded;
+#endif
 } ikev2_sa_t;
 
 
