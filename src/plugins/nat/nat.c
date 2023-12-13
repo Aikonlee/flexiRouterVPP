@@ -26,6 +26,12 @@
  *   - assign_worker_for_fragmented_packets : Make the worker thread selection
  *   code to use port information from fragmentation-metada
  *
+ *   - consistent_worker_index_calc_in_both_in2out_out2in : It fixes multiple
+ *     issues related to lack of consistent worker index calculation in in2out
+ *     and out2in path. Earlier for some sessions worker index was computed
+ *     using source address and for others not. Now with the changes, worker
+ *     index is uniformly computed using the in2out-source-address of the flow
+ *     in both the directions
  */
 
 /*
@@ -64,6 +70,12 @@
  *     reassembled packets, the packet is looped back into the ip input node.
  *     In such cases, the already de-NATed packet gets dropped in NAT due to
  *     lookup failure. The fix validates re_entry packets and prevents nat drop
+ *
+ *   - policy_nat44_1to1 : The feature programs a list of nat4-1to1 actions.
+ *     The match criteria is defined as ACLs and attached to the interfaces.
+ *     The ACLs are encoded with the value that points to one of the nat44-1to1
+ *     actions. The feature checks for match in both in2out and out2in
+ *     directions and applies NAT on a match.
  */
 
 #include <vnet/vnet.h>
@@ -492,7 +504,12 @@ nat_free_session_data (snat_main_t * sm, snat_session_t * s, u32 thread_index,
       fib_index = s->in2out.fib_index;
       if (!snat_is_unk_proto_session (s))
 	l_port = s->in2out.port;
+#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1 */
+      /* For the case of dst NAT, use corresponding in2out dst address */
+      if (is_twice_nat_session (s) || (is_nat44_1to1_session (s)))
+#else /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
       if (is_twice_nat_session (s))
+#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
 	{
 	  r_addr = &s->ext_host_nat_addr;
 	  r_port = s->ext_host_nat_port;
@@ -3059,6 +3076,11 @@ nat_init (vlib_main_t * vm)
   nat_affinity_init (vm);
   nat_ha_init (vm, sm->num_workers, num_threads);
 
+#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1 */
+  /* Init NAT44 1to1 specific contexts */
+  nat44_1to1_init ();
+#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
+
   test_key_calc_split ();
   return nat44_api_hookup (vm);
 }
@@ -3937,6 +3959,224 @@ snat_get_worker_out2in_cb (vlib_buffer_t * b, ip4_header_t * ip0,
   return next_worker_index;
 }
 
+#ifdef FLEXIWAN_FIX /* FLEXIWAN_FIX
+                       - consistent_worker_index_calc_in_both_in2out_out2in
+                       - assign_worker_for_fragmented_packets
+                       - fix_nat_drop_for_re_entered_packets
+                       */
+static u32
+nat44_ed_get_worker_in2out_cb (ip4_header_t * ip, u32 rx_fib_index,
+                               u8 is_output)
+{
+  /* Worker index is computed using hash of the source address */
+  snat_main_t *sm = &snat_main;
+  u32 next_worker_index = sm->first_worker_index;
+  u32 hash;
+
+  hash = ip->src_address.as_u32 + (ip->src_address.as_u32 >> 8) +
+    (ip->src_address.as_u32 >> 16) + (ip->src_address.as_u32 >> 24);
+
+  if (PREDICT_TRUE (is_pow2 (_vec_len (sm->workers))))
+    next_worker_index += sm->workers[hash & (_vec_len (sm->workers) - 1)];
+  else
+    next_worker_index += sm->workers[hash % _vec_len (sm->workers)];
+
+  if (PREDICT_TRUE (!is_output))
+    {
+      nat_elog_debug_handoff ("HANDOFF IN2OUT",
+			      next_worker_index, rx_fib_index,
+			      clib_net_to_host_u32 (ip->src_address.as_u32),
+			      clib_net_to_host_u32 (ip->dst_address.as_u32));
+    }
+  else
+    {
+      nat_elog_debug_handoff ("HANDOFF IN2OUT-OUTPUT-FEATURE",
+			      next_worker_index, rx_fib_index,
+			      clib_net_to_host_u32 (ip->src_address.as_u32),
+			      clib_net_to_host_u32 (ip->dst_address.as_u32));
+    }
+
+  return next_worker_index;
+}
+
+
+static u32
+nat44_ed_get_worker_out2in_cb (vlib_buffer_t * b, ip4_header_t * ip,
+			       u32 rx_fib_index, u8 is_output)
+{
+  snat_main_t *sm = &snat_main;
+  clib_bihash_kv_8_8_t kv, value;
+  clib_bihash_kv_16_8_t kv16, value16;
+  snat_main_per_thread_data_t *tsm;
+  u32 proto, next_worker_index;
+  udp_header_t *udp;
+  u16 port;
+  snat_static_mapping_t *m;
+
+  proto = ip_proto_to_nat_proto (ip->protocol);
+
+  /* fix_nat_drop_for_re_entered_packets */
+  // If it is re-entered packet, return the cached thread index
+  if (PREDICT_FALSE
+      ((b->flags & VNET_BUFFER_F_CHECK_NAT_RE_ENTRY) &&
+       (vnet_buffer2 (b)->nat.thread_index < vec_len (sm->per_thread_data))))
+    return vnet_buffer2 (b)->nat.thread_index;
+
+  /* Retreive worker index if session already exists */
+  if (PREDICT_TRUE (proto == NAT_PROTOCOL_UDP || proto == NAT_PROTOCOL_TCP))
+    {
+      init_ed_k (&kv16, ip->dst_address,
+                 vnet_buffer (b)->ip.reass.l4_dst_port, ip->src_address,
+                 vnet_buffer (b)->ip.reass.l4_src_port, rx_fib_index,
+                 ip->protocol);
+
+      if (PREDICT_TRUE (!clib_bihash_search_16_8 (&sm->out2in_ed,
+                                                  &kv16, &value16)))
+        {
+          tsm =
+            vec_elt_at_index (sm->per_thread_data,
+                              ed_value_get_thread_index (&value16));
+          vnet_buffer2 (b)->nat.ed_out2in_nat_session_index =
+            ed_value_get_session_index (&value16);
+          next_worker_index = sm->first_worker_index + tsm->thread_index;
+          nat_elog_debug_handoff ("HANDOFF OUT2IN (session)",
+                                  next_worker_index, rx_fib_index,
+                                  clib_net_to_host_u32 (ip->
+                                                        src_address.as_u32),
+                                  clib_net_to_host_u32 (ip->
+                                                        dst_address.as_u32));
+          return next_worker_index;
+        }
+    }
+  else if (proto == NAT_PROTOCOL_ICMP)
+    {
+      if (!get_icmp_o2i_ed_key (b, ip, rx_fib_index, ~0, ~0, 0, 0, 0, &kv16))
+        {
+          if (PREDICT_TRUE (!clib_bihash_search_16_8 (&sm->out2in_ed,
+                                                      &kv16, &value16)))
+            {
+              tsm =
+                vec_elt_at_index (sm->per_thread_data,
+                                  ed_value_get_thread_index (&value16));
+              next_worker_index = sm->first_worker_index + tsm->thread_index;
+              nat_elog_debug_handoff ("HANDOFF OUT2IN (session)",
+                                      next_worker_index, rx_fib_index,
+                                      clib_net_to_host_u32 (ip->
+                                                            src_address.as_u32),
+                                      clib_net_to_host_u32 (ip->
+                                                            dst_address.as_u32));
+              return next_worker_index;
+            }
+        }
+    }
+
+  ip4_header_t i2o_ip = {
+      .src_address.as_u32 = ip->dst_address.as_u32,
+      .dst_address.as_u32 = ip->src_address.as_u32,
+      .protocol = ip->protocol
+  };
+
+  /* try static mappings without port */
+  if (PREDICT_FALSE (pool_elts (sm->static_mappings)))
+    {
+      init_nat_k (&kv, ip->dst_address, 0, 0, 0);
+      if (!clib_bihash_search_8_8
+          (&sm->static_mapping_by_external, &kv, &value))
+        {
+          m = pool_elt_at_index (sm->static_mappings, value.value);
+          /* Use the looked up local source address to calc the worker index */
+          i2o_ip.src_address.as_u32 = m->local_addr.as_u32;
+          goto done;
+        }
+    }
+
+  /* unknown protocol */
+  if (PREDICT_FALSE (proto == NAT_PROTOCOL_OTHER))
+    goto nat44_1to1_check;
+
+  /* For fragmented packets and ICMP error messages: Get port info of the
+   * packet. The retreived port is used to match with port-static-mappings */
+  udp = ip4_next_header (ip);
+  port = vnet_buffer (b)->ip.reass.l4_dst_port;
+  if (PREDICT_FALSE (ip->protocol == IP_PROTOCOL_ICMP))
+    {
+      icmp46_header_t *icmp = (icmp46_header_t *) udp;
+      icmp_echo_header_t *echo = (icmp_echo_header_t *) (icmp + 1);
+      if (!icmp_type_is_error_message
+          (vnet_buffer (b)->ip.reass.icmp_type_or_tcp_flags))
+        port = vnet_buffer (b)->ip.reass.l4_src_port;
+      else
+        {
+          /* if error message, then it's not fragmented and we can access it */
+          ip4_header_t *inner_ip = (ip4_header_t *) (echo + 1);
+          proto = ip_proto_to_nat_proto (inner_ip->protocol);
+          void *l4_header = ip4_next_header (inner_ip);
+          switch (proto)
+            {
+            case NAT_PROTOCOL_ICMP:
+              icmp = (icmp46_header_t *) l4_header;
+              echo = (icmp_echo_header_t *) (icmp + 1);
+              port = echo->identifier;
+              break;
+            case NAT_PROTOCOL_UDP:
+            case NAT_PROTOCOL_TCP:
+              port = ((tcp_udp_header_t *) l4_header)->src_port;
+              break;
+            default:
+              proto = NAT_PROTOCOL_OTHER;
+              goto nat44_1to1_check;
+            }
+        }
+    }
+
+  /* try static mappings with the retreived port info */
+  if (PREDICT_FALSE (pool_elts (sm->static_mappings)))
+    {
+      init_nat_k (&kv, ip->dst_address, port, 0, proto);
+      if (!clib_bihash_search_8_8
+          (&sm->static_mapping_by_external, &kv, &value))
+        {
+          m = pool_elt_at_index (sm->static_mappings, value.value);
+          /* Use the looked up local source address to calc the worker index */
+          i2o_ip.src_address.as_u32 = m->local_addr.as_u32;
+          goto done;
+        }
+    }
+
+  /* try nat44 1to1 check */
+  ip4_address_t nat_src_addr, nat_dst_addr;
+nat44_1to1_check:
+  if (!nat44_ed_match_1to1_mapping (b, 1, &nat_src_addr, &nat_dst_addr))
+    {
+      /*
+       * If NAT44-1to1 match, use the in2out callback to pick the right thread
+       * index to process the packet
+       */
+      i2o_ip.src_address.as_u32 = nat_dst_addr.as_u32;
+      i2o_ip.dst_address.as_u32 = nat_src_addr.as_u32;
+    }
+
+done:
+  /*
+   * Use the in2out worker index calculation function to compute the right
+   * worker index
+   */
+  tsm = vec_elt_at_index
+    (sm->per_thread_data, sm->worker_in2out_cb (&i2o_ip, rx_fib_index, 0));
+  next_worker_index = sm->first_worker_index + tsm->thread_index;
+
+  nat_elog_debug_handoff ("HANDOFF OUT2IN", next_worker_index, rx_fib_index,
+                          clib_net_to_host_u32 (ip->src_address.as_u32),
+                          clib_net_to_host_u32 (ip->dst_address.as_u32));
+  return next_worker_index;
+}
+
+#else  /* FLEXIWAN_FIX
+          - consistent_worker_index_calc_in_both_in2out_out2in
+          - assign_worker_for_fragmented_packets
+          - fix_nat_drop_for_re_entered_packets
+        */
+
 static u32
 nat44_ed_get_worker_in2out_cb (ip4_header_t * ip, u32 rx_fib_index,
 			       u8 is_output)
@@ -4056,27 +4296,13 @@ nat44_ed_get_worker_out2in_cb (vlib_buffer_t * b, ip4_header_t * ip,
 
   proto = ip_proto_to_nat_proto (ip->protocol);
 
-#ifdef FLEXIWAN_FIX /* fix_nat_drop_for_re_entered_packets */
-  // If it is re-entered packet, return the cached thread index
-  if (PREDICT_FALSE
-      ((b->flags & VNET_BUFFER_F_CHECK_NAT_RE_ENTRY) &&
-       (vnet_buffer2 (b)->nat.thread_index < vec_len (sm->per_thread_data))))
-    return vnet_buffer2 (b)->nat.thread_index;
-#endif /* FLEXIWAN_FIX - fix_nat_drop_for_re_entered_packets */
 
   if (PREDICT_TRUE (proto == NAT_PROTOCOL_UDP || proto == NAT_PROTOCOL_TCP))
     {
-#ifdef FLEXIWAN_FIX /* assign_worker_for_fragmented_packets */
-      init_ed_k (&kv16, ip->dst_address,
-                 vnet_buffer (b)->ip.reass.l4_dst_port, ip->src_address,
-                 vnet_buffer (b)->ip.reass.l4_src_port, rx_fib_index,
-                 ip->protocol);
-#else /* FLEXIWAN_FIX - assign_worker_for_fragmented_packets */
       udp = ip4_next_header (ip);
 
       init_ed_k (&kv16, ip->dst_address, udp->dst_port, ip->src_address,
 		 udp->src_port, rx_fib_index, ip->protocol);
-#endif /* FLEXIWAN_FIX - assign_worker_for_fragmented_packets */
 
       if (PREDICT_TRUE (!clib_bihash_search_16_8 (&sm->out2in_ed,
 						  &kv16, &value16)))
@@ -4140,11 +4366,7 @@ nat44_ed_get_worker_out2in_cb (vlib_buffer_t * b, ip4_header_t * ip,
     }
 
   udp = ip4_next_header (ip);
-#ifdef FLEXIWAN_FIX /* assign_worker_for_fragmented_packets */
-  port = vnet_buffer (b)->ip.reass.l4_dst_port;
-#else /* FLEXIWAN_FIX - assign_worker_for_fragmented_packets */
   port = udp->dst_port;
-#endif /* FLEXIWAN_FIX - assign_worker_for_fragmented_packets */
 
   if (PREDICT_FALSE (ip->protocol == IP_PROTOCOL_ICMP))
     {
@@ -4172,7 +4394,7 @@ nat44_ed_get_worker_out2in_cb (vlib_buffer_t * b, ip4_header_t * ip,
 	      break;
 	    default:
 	      next_worker_index = vlib_get_thread_index ();
-	      goto done;
+              goto done;
 	    }
 	}
     }
@@ -4214,6 +4436,11 @@ done:
 			  clib_net_to_host_u32 (ip->dst_address.as_u32));
   return next_worker_index;
 }
+#endif /* FLEXIWAN_FIX
+          - consistent_worker_index_calc_in_both_in2out_out2in
+          - assign_worker_for_fragmented_packets
+          - fix_nat_drop_for_re_entered_packets
+        */
 
 void
 nat_ha_sadd_cb (ip4_address_t * in_addr, u16 in_port,
@@ -4400,7 +4627,12 @@ nat_ha_sadd_ed_cb (ip4_address_t * in_addr, u16 in_port,
   s->flags = flags;
   s->ext_host_nat_addr.as_u32 = s->ext_host_addr.as_u32 = eh_addr->as_u32;
   s->ext_host_nat_port = s->ext_host_port = eh_port;
+#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1 */
+  /* For the case of dst NAT, use corresponding in2out dst address */
+  if (is_twice_nat_session (s) || (is_nat44_1to1_session (s)))
+#else /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
   if (is_twice_nat_session (s))
+#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
     {
       s->ext_host_nat_addr.as_u32 = ehn_addr->as_u32;
       s->ext_host_nat_port = ehn_port;
@@ -5092,6 +5324,20 @@ VLIB_REGISTER_NODE (nat_default_node) = {
   },
 };
 /* *INDENT-ON* */
+
+#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1 */
+static clib_error_t *
+nat_sw_interface_add_del (vnet_main_t * vnm, u32 sw_if_index, u32 is_add)
+{
+  snat_main_t * sm = &snat_main;
+  if ((0 == is_add) && (vec_len (sm->nat44_1to1_acl_matches) > sw_if_index))
+    /* Clear per interface ACL lookup contexts */
+    nat44_ed_1to1_attach_detach_match_acls (sw_if_index, NULL, NULL);
+  return 0;
+}
+
+VNET_SW_INTERFACE_ADD_DEL_FUNCTION (nat_sw_interface_add_del);
+#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
 
 /*
  * fd.io coding-style-patch-verification: ON

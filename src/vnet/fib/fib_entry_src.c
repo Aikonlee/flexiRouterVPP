@@ -672,6 +672,17 @@ fib_entry_src_mk_lb (fib_entry_t *fib_entry,
          */
         index_t ui = fib_path_list_get_urpf(esrc->fes_pl);
 
+#ifdef FLEXIWAN_FIX
+        /* For some reason (FIB_PATH_LIST_FLAG_NO_URPF ?) we might get here with no uRPF list,
+           so there is nothing to be set into dpo_lb. But VPP assumes dpo_lb has it always.
+           So we have to create an empty list to be available for referencing by dpo_lb.
+           In addition to the dpo_lb issue, if the list is not created, the fib_urpf_check_size()
+           called below might crash.
+        */
+        if (ui == INDEX_INVALID)
+            fib_path_list_validate_urpf(esrc->fes_pl);
+#endif /*#ifdef FLEXIWAN_FIX*/
+
         if ((fib_entry_is_sourced(fib_entry_get_index(fib_entry),
                                   FIB_SOURCE_URPF_EXEMPT) ||
              (esrc->fes_entry_flags & FIB_ENTRY_FLAG_LOOSE_URPF_EXEMPT))&&
