@@ -680,7 +680,7 @@ fib_entry_src_mk_lb (fib_entry_t *fib_entry,
            called below might crash.
         */
         if (ui == INDEX_INVALID)
-            fib_path_list_validate_urpf(esrc->fes_pl);
+            ui = fib_path_list_validate_urpf(esrc->fes_pl);
 #endif /*#ifdef FLEXIWAN_FIX*/
 
         if ((fib_entry_is_sourced(fib_entry_get_index(fib_entry),
