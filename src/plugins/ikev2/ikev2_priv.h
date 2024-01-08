@@ -29,6 +29,8 @@
  *     length is needed in systems where packet reordering is expected due to
  *     features like QoS. A low window length can lead to the wrong dropping of
  *     out-of-order packets that are outside the window as replayed packets.
+ *
+ *   - is_initiated : Protect SA_INIT state from ikev2_mngr_reconnect() process
  */
 
 #ifndef __included_ikev2_priv_h__
@@ -428,6 +430,9 @@ typedef struct
 #ifdef FLEXIWAN_FEATURE /* configurable_anti_replay_window_len */
   u16 anti_replay_window_len;
 #endif /* FLEXIWAN_FEATURE - configurable_anti_replay_window_len */
+#ifdef FLEXIWAN_FEATURE
+  u8 is_initiated;
+#endif /*#ifdef FLEXIWAN_FEATURE*/
 } ikev2_profile_t;
 
 typedef enum
