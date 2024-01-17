@@ -128,6 +128,41 @@ fib_node_child_remove (fib_node_type_t parent_type,
 
     parent = fn_vfts[parent_type].fnv_get(parent_index);
 
+#ifdef FLEXIWAN_FIX
+    /* For some reason we might get here with empty parent->fn_children list.
+       As after long 4 years I am still not familiar with VPP enough,
+       I can't track down the real reason for this abnormal situation,
+       so I just block the crash here :/
+	   It looks safe, as the "sibling_index" is not used anymore after this function returns.
+	   See fib_entry_src_action_deactivate() in fib_entry_src.c:1154.
+
+            libc.so.6!__GI_raise(int sig) (\build\glibc-SzIz7B\glibc-2.31\sysdeps\unix\sysv\linux\raise.c:50)
+            libc.so.6!__GI_abort() (\build\glibc-SzIz7B\glibc-2.31\stdlib\abort.c:79)
+            os_exit(int code) (\opt\build\flexirouter.git\vpp\src\vpp\vnet\main.c:433)
+            libvlib.so.21.01.02.03.14!unix_signal_handler(int signum, siginfo_t * si, ucontext_t * uc) (\opt\build\flexirouter.git\vpp\src\vlib\unix\main.c:187)
+            libpthread.so.0!<signal handler called> (Unknown Source:0)
+            libvnet.so.21.01.02.03.14!fib_node_list_extract(fib_node_list_head_t * head, fib_node_list_elt_t * elt, fib_node_list_elt_t * elt) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_node_list.c:212)
+            libvnet.so.21.01.02.03.14!fib_node_list_remove(fib_node_list_t list, u32 sibling) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_node_list.c:243)
+            libvnet.so.21.01.02.03.14!fib_node_child_remove(fib_node_type_t parent_type, fib_node_index_t parent_index, fib_node_index_t sibling_index) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_node.c:131)
+            libvnet.so.21.01.02.03.14!fib_path_list_child_remove(fib_node_index_t path_list_index, u32 si) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_path_list.c:1352)
+            libvnet.so.21.01.02.03.14!fib_entry_src_action_deactivate(fib_entry_t * fib_entry, fib_source_t source) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_entry_src.c:1154)
+            libvnet.so.21.01.02.03.14!fib_entry_src_action_remove(fib_entry_t * fib_entry, fib_source_t source) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_entry_src.c:1450)
+            libvnet.so.21.01.02.03.14!fib_entry_src_action_remove_or_update_inherit(fib_entry_t * fib_entry, fib_source_t source) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_entry_src.c:1419)
+            libvnet.so.21.01.02.03.14!fib_entry_special_remove(fib_node_index_t fib_entry_index, fib_source_t source) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_entry.c:1117)
+            libvnet.so.21.01.02.03.14!fib_entry_delete(fib_node_index_t fib_entry_index, fib_source_t source) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_entry.c:1219)
+            libvnet.so.21.01.02.03.14!fib_table_entry_delete_i(u32 fib_index, fib_node_index_t fib_entry_index, const fib_prefix_t * prefix, fib_source_t source) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_table.c:866)
+            libvnet.so.21.01.02.03.14!fib_table_entry_delete(u32 fib_index, const fib_prefix_t * prefix, fib_source_t source) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_table.c:914)
+            libvnet.so.21.01.02.03.14!ip4_del_interface_routes(ip4_main_t * im, u32 address_length, u32 fib_index, u32 sw_if_index) (\opt\build\flexirouter.git\vpp\src\vnet\ip\ip4_forward.c:603)
+            libvnet.so.21.01.02.03.14!ip4_sw_interface_admin_up_down(vnet_main_t * vnm, u32 sw_if_index, u32 flags) (\opt\build\flexirouter.git\vpp\src\vnet\ip\ip4_forward.c:912)
+            libvnet.so.21.01.02.03.14!call_elf_section_interface_callbacks(_vnet_interface_function_list_elt_t ** elts, u32 flags, u32 if_index, vnet_main_t * vnm) (\opt\build\flexirouter.git\vpp\src\vnet\interface.c:258)
+            libvnet.so.21.01.02.03.14!vnet_sw_interface_set_flags_helper(vnet_main_t * vnm, u32 sw_if_index, vnet_sw_interface_flags_t flags, vnet_interface_helper_flags_t helper_flags) (\opt\build\flexirouter.git\vpp\src\vnet\interface.c:435)
+    */
+    if (FIB_NODE_INDEX_INVALID == parent->fn_children) {
+        fib_node_unlock(parent);
+        return;
+    }
+#endif /*#ifdef FLEXIWAN_FIX*/
+
     fib_node_list_remove(parent->fn_children, sibling_index);
 
     if (0 == fib_node_list_get_size(parent->fn_children))
