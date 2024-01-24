@@ -28,6 +28,9 @@
  *   - Use initiator spi value in DELETE response sent to responder.
  *   - Port fix: ikev2: support variable-length nonces from 16 to 256 bytes.
  *     https://github.com/FDio/vpp/commit/a427690b80003303d2cf6278f512a027ec430d6d
+ *   - Port fix: ikev2: do not accept rekey until old SA is deleted.
+ *     https://github.com/FDio/vpp/commit/7e6ffba672875f1070348753890d023695d73be6
+ *   - is_initiated : Protect SA_INIT state from ikev2_mngr_reconnect() process
  *  List of features made for FlexiWAN (denoted by FLEXIWAN_FEATURE flag):
  *   - New parameter for ipip_add_tunnel() API - GW - to accommodate path selection policy for peer
  *     tunnels - to enforce tunnel traffic to be sent on labeled WAN interface, and not according
@@ -1734,6 +1737,9 @@ ikev2_process_create_child_sa_req (vlib_main_t * vm,
       ikev2_rekey_t *rekey = sa->rekey;
       if (vec_len (rekey) == 0)
 	goto cleanup_and_exit;
+#ifdef FLEXIWAN_FIX
+      rekey->notify_type = 0;
+#endif /* FLEXIWAN_FIX */
       rekey->protocol_id = proposal->protocol_id;
       rekey->i_proposal =
 	ikev2_select_proposal (proposal, IKEV2_PROTOCOL_ESP);
@@ -1768,6 +1774,28 @@ ikev2_process_create_child_sa_req (vlib_main_t * vm,
       vec_add2 (sa->rekey, rekey, 1);
       rekey->protocol_id = n->protocol_id;
       rekey->spi = n->spi;
+#ifdef FLEXIWAN_FIX
+      rekey->notify_type = 0;
+      if (sa->old_remote_id_present)
+	    {
+	      rekey->notify_type = IKEV2_NOTIFY_MSG_TEMPORARY_FAILURE;
+	      vec_free (proposal);
+	      vec_free (tsr);
+	      vec_free (tsi);
+	    }
+	  else
+	    {
+	      rekey->i_proposal = proposal;
+	      rekey->r_proposal =
+		ikev2_select_proposal (proposal, IKEV2_PROTOCOL_ESP);
+	      /* update Ni */
+	      vec_reset_length (sa->i_nonce);
+	      vec_add (sa->i_nonce, nonce, nonce_len);
+	      /* generate new Nr */
+	      vec_validate (sa->r_nonce, nonce_len - 1);
+	      RAND_bytes ((u8 *) sa->r_nonce, nonce_len);
+	    }
+#else
       rekey->i_proposal = proposal;
       rekey->r_proposal =
 	ikev2_select_proposal (proposal, IKEV2_PROTOCOL_ESP);
@@ -1779,6 +1807,7 @@ ikev2_process_create_child_sa_req (vlib_main_t * vm,
       /* generate new Nr */
       vec_validate (sa->r_nonce, IKEV2_NONCE_SIZE - 1);
       RAND_bytes ((u8 *) sa->r_nonce, IKEV2_NONCE_SIZE);
+#endif /* FLEXIWAN_FIX */
     }
 #endif
   else
@@ -1788,7 +1817,9 @@ ikev2_process_create_child_sa_req (vlib_main_t * vm,
 	  ikev2_rekey_t *rekey;
 	  vec_add2 (sa->rekey, rekey, 1);
 	  rekey->kex = kex;
+#ifdef FLEXIWAN_FIX
 	  rekey->notify_type = 0;
+#endif /* FLEXIWAN_FIX */
 	  rekey->rekeying = rekeying;
 	  ikev2_process_create_child_sa_rekey (
 	       sa, rekey, proposal, tsi, tsr, nonce, nonce_len);
@@ -2889,6 +2920,20 @@ ikev2_generate_message (vlib_buffer_t * b, ikev2_sa_t * sa,
 	{
 	  if (vec_len (sa->rekey) > 0)
 	    {
+#ifdef FLEXIWAN_FIX
+	      if (sa->rekey[0].notify_type)
+	        ikev2_payload_add_notify (chain, sa->rekey[0].notify_type, 0);
+	      else {
+	        ikev2_payload_add_sa (chain, sa->rekey[0].r_proposal);
+          if (sa->rekey->kex)
+            ikev2_payload_add_ke (chain, sa->dh_group, sa->r_dh_data);
+	        ikev2_payload_add_nonce (chain, sa->r_nonce);
+	        ikev2_payload_add_ts (chain, sa->rekey[0].tsi,
+				      IKEV2_PAYLOAD_TSI);
+	        ikev2_payload_add_ts (chain, sa->rekey[0].tsr,
+				      IKEV2_PAYLOAD_TSR);
+	      }
+#else
 	      ikev2_payload_add_sa (chain, sa->rekey[0].r_proposal);
         if (sa->rekey->kex)
           ikev2_payload_add_ke (chain, sa->dh_group, sa->r_dh_data);
@@ -2897,6 +2942,7 @@ ikev2_generate_message (vlib_buffer_t * b, ikev2_sa_t * sa,
 				    IKEV2_PAYLOAD_TSI);
 	      ikev2_payload_add_ts (chain, sa->rekey[0].tsr,
 				    IKEV2_PAYLOAD_TSR);
+#endif /* FLEXIWAN_FIX */
 	      vec_del1 (sa->rekey, 0);
 	    }
 	  else if (sa->unsupported_cp)
@@ -3350,6 +3396,9 @@ ikev2_node_internal (vlib_main_t * vm,
 	{
 	  sa0 = &sa;
 	  clib_memset (sa0, 0, sizeof (*sa0));
+#ifdef FLEXIWAN_FIX
+	  ikev2_init_sa (vm, sa0);
+#endif /* FLEXIWAN_FIX */
 
 	  if (ike_hdr_is_initiator (ike0))
 	    {
@@ -3410,7 +3459,9 @@ ikev2_node_internal (vlib_main_t * vm,
 		      /* add SA to the pool */
 		      pool_get (ptd->sas, sa0);
 		      clib_memcpy_fast (sa0, &sa, sizeof (*sa0));
+#ifndef FLEXIWAN_FIX
 		      ikev2_init_sa (vm, sa0);
+#endif /* FLEXIWAN_FIX */
 		      hash_set (ptd->sa_by_rspi, sa0->rspi, sa0 - ptd->sas);
 		    }
 		  else
@@ -3658,7 +3709,12 @@ ikev2_node_internal (vlib_main_t * vm,
 		}
 	      if (sa0->rekey)
 		{
+#ifdef FLEXIWAN_FIX
+		  if (!sa0->rekey[0].notify_type &&
+		      sa0->rekey[0].protocol_id != IKEV2_PROTOCOL_IKE)
+#else
 		  if (sa0->rekey[0].protocol_id != IKEV2_PROTOCOL_IKE)
+#endif /* FLEXIWAN_FIX */
 		    {
 #ifdef FLEXIWAN_FEATURE
           /*  Send DELETE after rekeying phase 2 to release old Child SA */
@@ -3799,6 +3855,10 @@ ikev2_node_internal (vlib_main_t * vm,
 
 	  vec_foreach (c, sa0->childs)
 	    ikev2_delete_tunnel_interface (km->vnet_main, sa0, c);
+
+#ifdef FLEXIWAN_FIX
+	  ikev2_del_sa_init (sa0->ispi);
+#endif
 
 	  ikev2_delete_sa (ptd, sa0);
 	}
@@ -4975,6 +5035,10 @@ ikev2_initiate_sa_init (vlib_main_t * vm, u8 * name)
       return r;
     }
 
+#ifdef FLEXIWAN_FEATURE
+  p->is_initiated = false;
+#endif
+
   if (ikev2_get_if_address (p->responder.sw_if_index,
 			    ip_addr_version (&p->responder.addr), &if_ip))
     {
@@ -5118,6 +5182,10 @@ ikev2_initiate_sa_init (vlib_main_t * vm, u8 * name)
   pool_get (km->sais, sa0);
   clib_memcpy_fast (sa0, &sa, sizeof (*sa0));
   hash_set (km->sa_by_ispi, sa0->ispi, sa0 - km->sais);
+
+#ifdef FLEXIWAN_FEATURE
+  p->is_initiated = true;
+#endif
 
   if (valid_ip)
     {
@@ -5924,10 +5992,15 @@ ikev2_mngr_reconnect(vlib_main_t * vm)
       continue;
     }
 
+    if (!p->is_initiated) {
+      continue;
+    }
+
     ikev2_sa_t *sa;
     pool_foreach (sa, km->sais)  {
       if (sa->profile_index == p - km->profiles) {
         is_initiated = true;
+        break;
       }
     }
 
@@ -5935,8 +6008,11 @@ ikev2_mngr_reconnect(vlib_main_t * vm)
       pool_foreach (sa, tkm->sas) {
         if (sa->profile_index == p - km->profiles) {
           is_initiated = true;
+          break;
         }
       }
+      if (is_initiated)
+        break;
     }
 
     if (!is_initiated) {
@@ -5972,7 +6048,6 @@ ikev2_mngr_process_fn (vlib_main_t * vm, vlib_node_runtime_t * rt,
       {
         ikev2_sa_t *sa;
         ikev2_child_sa_t *chld;
-        /* *INDENT-OFF* */
         pool_foreach (sa, tkm->sas)  {
           u8 del_old_ids = 0;
           u32 old_last_init_msg_id = sa->last_init_msg_id;
@@ -6041,24 +6116,20 @@ ikev2_mngr_process_fn (vlib_main_t * vm, vlib_node_runtime_t * rt,
           }
           ikev2_delete_sa (tkm, sa);
         }
-
-        /* *INDENT-ON* */
       }
+
+      /* process ipsec sas */
+      ipsec_sa_t *sa;
+      pool_foreach (sa, im->sad)  {
+        ikev2_mngr_process_ipsec_sa(sa);
+      }
+
+      ikev2_process_pending_sa_init (km);
 
       if (km->reconnect_enabled)
       {
         ikev2_mngr_reconnect (vm);
       }
-
-      /* process ipsec sas */
-      ipsec_sa_t *sa;
-      /* *INDENT-OFF* */
-      pool_foreach (sa, im->sad)  {
-        ikev2_mngr_process_ipsec_sa(sa);
-      }
-      /* *INDENT-ON* */
-
-      ikev2_process_pending_sa_init (km);
 
       vlib_worker_thread_barrier_release (vm);
     }

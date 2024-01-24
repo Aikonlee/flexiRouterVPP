@@ -17,6 +17,14 @@
  * @brief NAT44 hairpinning
  */
 
+/*
+ *  Copyright (C) 2023 flexiWAN Ltd.
+ *  List of fixes made for FlexiWAN (denoted by FLEXIWAN_FIX flag):
+ *   - hash_table_return_check: Check for hash search return value before
+ *   validating the lookup result
+ *
+ */
+
 #include <vlib/vlib.h>
 #include <vnet/vnet.h>
 #include <vnet/fib/ip4_fib.h>
@@ -135,8 +143,16 @@ snat_hairpinning (vlib_main_t * vm, vlib_node_runtime_t * node,
 		     ip0->src_address, udp0->src_port, sm->outside_fib_index,
 		     ip0->protocol);
 	  rv = clib_bihash_search_16_8 (&sm->out2in_ed, &ed_kv, &ed_value);
+#ifdef FLEXIWAN_FIX /* FLEXIWAN_FIX - hash_table_return_check */
+          if (!rv)
+            {
+              ASSERT (ti == ed_value_get_thread_index (&ed_value));
+              si = ed_value_get_session_index (&ed_value);
+            }
+#else  /* FLEXIWAN_FIX - hash_table_return_check */
 	  ASSERT (ti == ed_value_get_thread_index (&ed_value));
 	  si = ed_value_get_session_index (&ed_value);
+#endif /* FLEXIWAN_FIX - hash_table_return_check */
 	}
       else
 	{
