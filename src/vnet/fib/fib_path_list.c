@@ -1259,6 +1259,35 @@ fib_path_list_get_adj (fib_node_index_t path_list_index,
     fib_path_list_t *path_list;
 
     path_list = fib_path_list_get(path_list_index);
+#ifdef FLEXIWAN_FIX
+    /* An interface down & up cycle caused following backtrace, triggered by VPPSB:
+            #4  <signal handler called>
+            #5  0x00007fac078aaf09 in fib_path_list_get_adj (path_list_index=133, type=FIB_FORW_CHAIN_TYPE_UNICAST_IP4) at /opt/build/flexirouter.git/vpp/src/vnet/fib/fib_path_list.c:1262
+            #6  0x00007fac078a4d7f in fib_entry_src_interface_update_glean (cover=0x7fabcdfc0518, local=0x7fabcdfc0830) at /opt/build/flexirouter.git/vpp/src/vnet/fib/fib_entry_src_interface.c:71
+            #7  0x00007fac078a4e57 in fib_entry_src_interface_activate (src=<optimized out>, fib_entry=<optimized out>) at /opt/build/flexirouter.git/vpp/src/vnet/fib/fib_entry_src_interface.c:147
+            #8  0x00007fac078a4e79 in fib_entry_src_interface_activate (src=<optimized out>, fib_entry=<optimized out>) at /opt/build/flexirouter.git/vpp/src/vnet/fib/fib_entry_src_interface.c:150
+            #9  0x00007fac078a3b07 in fib_entry_src_action_activate (fib_entry=fib_entry@entry=0x7fabcdfc0830, source=source@entry=FIB_SOURCE_INTERFACE) at /opt/build/flexirouter.git/vpp/src/vnet/fib/fib_entry_src.c:1074
+            #10 0x00007fac078a08a5 in fib_entry_source_change_w_flags (fib_entry=fib_entry@entry=0x7fabcdfc0830, old_source=old_source@entry=FIB_SOURCE_API, old_flags=old_flags@entry=FIB_ENTRY_FLAG_ATTACHED, new_source=new_source@entry=FIB_SOURCE_INTERFACE) at /opt/build/flexirouter.git/vpp/src/vnet/fib/fib_entry.c:835
+            #11 0x00007fac078a162f in fib_entry_update (fib_entry_index=fib_entry_index@entry=73, source=source@entry=FIB_SOURCE_INTERFACE, flags=<optimized out>, paths=paths@entry=0x7fabced477c0) at /opt/build/flexirouter.git/vpp/src/vnet/fib/fib_entry.c:1250
+            #12 0x00007fac07897975 in fib_table_entry_update (fib_index=fib_index@entry=0, prefix=prefix@entry=0x7fabc0502950, source=<optimized out>, flags=<optimized out>, flags@entry=(FIB_ENTRY_FLAG_CONNECTED | FIB_ENTRY_FLAG_LOCAL), paths=paths@entry=0x7fabced477c0) at /opt/build/flexirouter.git/vpp/src/vnet/fib/fib_table.c:802
+            #13 0x00007fac07897b8d in fib_table_entry_update_one_path (fib_index=fib_index@entry=0, prefix=prefix@entry=0x7fabc0502950, source=source@entry=FIB_SOURCE_INTERFACE, flags=flags@entry=(FIB_ENTRY_FLAG_CONNECTED | FIB_ENTRY_FLAG_LOCAL), next_hop_proto=next_hop_proto@entry=DPO_PROTO_IP4, next_hop=next_hop@entry=0x7fabc0502954, next_hop_sw_if_index=5, next_hop_fib_index=4294967295, next_hop_weight=1, next_hop_labels=0x0, path_flags=FIB_ROUTE_PATH_FLAG_NONE) at /opt/build/flexirouter.git/vpp/src/vnet/fib/fib_table.c:840
+            #14 0x00007fac0749fb25 in ip4_add_interface_routes (sw_if_index=sw_if_index@entry=5, fib_index=fib_index@entry=0, a=<optimized out>, im=0x7fac07a5cb20 <ip4_main>) at /opt/build/flexirouter.git/vpp/src/vnet/ip/ip4_forward.c:493
+            #15 0x00007fac074a00b3 in ip4_sw_interface_admin_up_down (vnm=<optimized out>, sw_if_index=5, flags=<optimized out>) at /opt/build/flexirouter.git/vpp/src/vnet/ip/ip4_forward.c:912
+            #16 0x00007fac073affd9 in call_elf_section_interface_callbacks (elts=0x7fac07a5a390 <vnet_main+208>, flags=1, if_index=5, vnm=0x7fac07a5a2c0 <vnet_main>) at /opt/build/flexirouter.git/vpp/src/vnet/interface.c:258
+            #17 vnet_sw_interface_set_flags_helper (vnm=0x7fac07a5a2c0 <vnet_main>, sw_if_index=<optimized out>, flags=VNET_SW_INTERFACE_FLAG_ADMIN_UP, helper_flags=(unknown: 0)) at /opt/build/flexirouter.git/vpp/src/vnet/interface.c:435
+            #18 0x00007fac07a9a985 in vl_api_rpc_call_main_thread_inline (force_rpc=0 '\000', data_length=8, data=0x7fabc0502b10 "\005", fp=0x7fabc2a9f530 <set_flags_cb>) at /opt/build/flexirouter.git/vpp/src/vlibmemory/vlib_api.c:590
+            #19 vl_api_rpc_call_main_thread (fp=fp@entry=0x7fabc2a9f530 <set_flags_cb>, data=data@entry=0x7fabc0502b10 "\005", data_length=data_length@entry=8) at /opt/build/flexirouter.git/vpp/src/vlibmemory/vlib_api.c:621
+            #20 0x00007fabc2a9fd06 in add_del_link (l=<optimized out>, l=<optimized out>, is_del=<optimized out>) at router/tap_inject_netlink.c:120
+            #21 netns_notify_cb (obj=<optimized out>, type=<optimized out>, flags=1, opaque=<optimized out>) at router/tap_inject_netlink.c:426
+            #22 0x00007fabc2a7c663 in netns_notify (ns=ns@entry=0x7fabc9b44e48, obj=obj@entry=0x7fabcd7be348, type=type@entry=NETNS_TYPE_LINK, flags=1) at librtnl/netns.c:419
+            #23 0x00007fabc2a7e5d5 in ns_rcv_link (ns=ns@entry=0x7fabc9b44e48, hdr=hdr@entry=0x7fabc0502f00) at librtnl/netns.c:504
+            #24 0x00007fabc2a7ee6b in ns_recv_rtnl (hdr=0x7fabc0502f00, o=<optimized out>) at librtnl/netns.c:870
+            #25 0x00007fabc2a82dfc in rtnl_ns_recv (hdr=0x7fabc0502f00, ns=0x7fabc9b44f58) at librtnl/rtnl.c:594
+            #26 rtnl_process_read (ns=ns@entry=0x7fabc9b44f58) at librtnl/rtnl.c:650
+    */
+    if (!path_list)
+      return ADJ_INDEX_INVALID;
+#endif
     return (fib_path_get_adj(path_list->fpl_paths[0]));
 }
 
