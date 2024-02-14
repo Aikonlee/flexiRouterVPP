@@ -1259,6 +1259,42 @@ fib_path_list_get_adj (fib_node_index_t path_list_index,
     fib_path_list_t *path_list;
 
     path_list = fib_path_list_get(path_list_index);
+#ifdef FLEXIWAN_FIX
+    /* Hopefully this is temporary patch, the root cause is not yet discovered.
+       The NULL causes following backtrace:
+            libpthread.so.0!<signal handler called> (Unknown Source:0)
+            libvnet.so.21.01.02.03.14!fib_path_list_get_adj(fib_node_index_t path_list_index, fib_forward_chain_type_t type) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_path_list.c:1262)
+            libvnet.so.21.01.02.03.14!fib_entry_src_interface_update_glean(fib_entry_t * cover, const fib_entry_t * local) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_entry_src_interface.c:71)
+            libvnet.so.21.01.02.03.14!fib_entry_src_interface_activate(fib_entry_src_t * src, const fib_entry_t * fib_entry) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_entry_src_interface.c:147)
+            libvnet.so.21.01.02.03.14!fib_entry_src_interface_activate(fib_entry_src_t * src, const fib_entry_t * fib_entry) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_entry_src_interface.c:150)
+            libvnet.so.21.01.02.03.14!fib_entry_src_action_activate(fib_entry_t * fib_entry, fib_source_t source) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_entry_src.c:1074)
+            libvnet.so.21.01.02.03.14!fib_entry_source_change_w_flags(fib_entry_t * fib_entry, fib_source_t old_source, fib_entry_flag_t old_flags, fib_source_t new_source) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_entry.c:835)
+            libvnet.so.21.01.02.03.14!fib_entry_update(fib_node_index_t fib_entry_index, fib_source_t source, fib_entry_flag_t flags, const fib_route_path_t * paths) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_entry.c:1250)
+            libvnet.so.21.01.02.03.14!fib_table_entry_update(u32 fib_index, const fib_prefix_t * prefix, fib_source_t source, fib_entry_flag_t flags, fib_route_path_t * paths) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_table.c:802)
+            libvnet.so.21.01.02.03.14!fib_table_entry_update_one_path(u32 fib_index, const fib_prefix_t * prefix, fib_source_t source, fib_entry_flag_t flags, dpo_proto_t next_hop_proto, const ip46_address_t * next_hop, u32 next_hop_sw_if_index, u32 next_hop_fib_index, u32 next_hop_weight, fib_mpls_label_t * next_hop_labels, fib_route_path_flags_t path_flags) (\opt\build\flexirouter.git\vpp\src\vnet\fib\fib_table.c:840)
+            libvnet.so.21.01.02.03.14!ip4_add_interface_routes(u32 sw_if_index, u32 fib_index, ip_interface_address_t * a, ip4_main_t * im) (\opt\build\flexirouter.git\vpp\src\vnet\ip\ip4_forward.c:493)
+            libvnet.so.21.01.02.03.14!ip4_sw_interface_admin_up_down(vnet_main_t * vnm, u32 sw_if_index, u32 flags) (\opt\build\flexirouter.git\vpp\src\vnet\ip\ip4_forward.c:912)
+            libvnet.so.21.01.02.03.14!call_elf_section_interface_callbacks(_vnet_interface_function_list_elt_t ** elts, u32 flags, u32 if_index, vnet_main_t * vnm) (\opt\build\flexirouter.git\vpp\src\vnet\interface.c:258)
+            libvnet.so.21.01.02.03.14!vnet_sw_interface_set_flags_helper(vnet_main_t * vnm, u32 sw_if_index, vnet_sw_interface_flags_t flags, vnet_interface_helper_flags_t helper_flags) (\opt\build\flexirouter.git\vpp\src\vnet\interface.c:435)
+            libvlibmemory.so.21.01.02.03.14!vl_api_rpc_call_main_thread_inline(u8 force_rpc, u32 data_length, u8 * data, void * fp) (\opt\build\flexirouter.git\vpp\src\vlibmemory\vlib_api.c:590)
+        This happens as follows:
+            1. Agent (python code) creates loopback interface for tunnel and sets address on it and takes it UP:
+                6548: Feb 13 12:04:13 flexitest-02 fwagent: FWROUTER_API: _execute: exec(---#012!!map {#012  ? !!str "cmd" : !!str "sudo ip addr add 10.105.0.38/31 dev vpp4",#012}#012)
+                6549: Feb 13 12:04:13 flexitest-02 fwagent: FWROUTER_API: _execute: exec(---#012!!map {#012  ? !!str "cmd" : !!str "sudo ip link set dev vpp4 up",#012}#012)
+            2. This causes kernel to generate NETLINK message NEWROUTE "10.105.0.38/32 via 10.105.0.38"
+               As a result VPPSB invokes VPP FIB API and creates FIB ENTRY for "10.105.0.38/32" with path sourced by API
+            3. Then kernel generates NETLINK message LINK_UP.
+               As a result VPPSB invokes VPP INTERFACE API, which calls ip4_add_interface_routes().
+               The last updates the existing FIB ENTRY for "10.105.0.38/32" with path sourced by INTERFACE.
+            4. The INTERFACE source has higher priority then API, so VPP deactivates the path-list sourced by API
+               and activates the path-list sourced by INTERFACE.
+            5. This process invokes the fib_entry_src_interface_update_glean(), which finds covering FIB ENTRY for "10.105.0.38/31",
+               and fetches path from the INTERFACE source of this cover entity.
+               Here the problem hits: the INTEFACE source of the cover entity has empty path-list: path_list->fpl_paths is NULL.
+    */
+    if (path_list->fpl_paths == NULL)
+        return INDEX_INVALID;
+#endif
     return (fib_path_get_adj(path_list->fpl_paths[0]));
 }
 
