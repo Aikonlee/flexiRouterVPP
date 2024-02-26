@@ -67,6 +67,9 @@
 #define IKEV2_LIVENESS_RETRIES 3
 #define IKEV2_LIVENESS_PERIOD_CHECK 30
 
+#define PRINT_IKE(s, ike, sa) clib_warning ("%s IKE_PKT exchange %d flags %d msg_id %d last_init_msg_id %d", \
+  s, ike->exchange, ike->flags, clib_net_to_host_u32(ike->msgid), sa->last_init_msg_id);
+
 ikev2_main_t ikev2_main;
 
 static int ikev2_delete_tunnel_interface (vnet_main_t * vnm,
@@ -940,6 +943,7 @@ ikev2_process_sa_init_resp (vlib_main_t * vm,
 	      ikev2_set_state (sa, IKEV2_STATE_SA_INIT);
 	      ike->msgid =
 		clib_host_to_net_u32 (clib_net_to_host_u32 (ike->msgid) + 1);
+        clib_warning ("process SA init response increment ike->msgid %d", clib_net_to_host_u32(ike->msgid));
 	    }
 	}
       else if (payload == IKEV2_PAYLOAD_KE)
@@ -1159,6 +1163,7 @@ ikev2_initial_contact_cleanup_internal (ikev2_main_per_thread_data_t * ptd,
       tmp = pool_elt_at_index (ptd->sas, delete[i]);
       vec_foreach (c, tmp->childs)
       {
+      clib_warning ("ikev2: ikev2_delete_tunnel_interface() - 1");
 	ikev2_delete_tunnel_interface (km->vnet_main, tmp, c);
       }
       ikev2_delete_sa (ptd, tmp);
@@ -1227,6 +1232,8 @@ ikev2_process_auth_req (vlib_main_t * vm, ikev2_sa_t * sa,
   ike_payload_header_t *ikep;
   u16 plen;
   u32 dlen = 0;
+
+  clib_warning ("f ikev2_process_auth_req msg_id %d", clib_net_to_host_u32(ike->msgid));
 
   ikev2_elog_exchange ("ispi %lx rspi %lx EXCHANGE_IKE_AUTH received "
 		       "from ", clib_host_to_net_u64 (ike->ispi),
@@ -1376,6 +1383,8 @@ ikev2_process_informational_req (vlib_main_t * vm,
 		       ip_addr_v4 (&sa->iaddr).as_u32,
 		       ip_addr_version (&sa->iaddr) == AF_IP4);
 
+  ikev2_elog_debug("  msgid %d", clib_net_to_host_u32(ike->msgid));
+
   plaintext = ikev2_decrypt_sk_payload (sa, ike, &payload, len, &dlen);
 
   if (!plaintext)
@@ -1385,6 +1394,7 @@ ikev2_process_informational_req (vlib_main_t * vm,
   p = 0;
   while (p < dlen && payload != IKEV2_PAYLOAD_NONE)
     {
+      ikev2_elog_debug("Payload %d received", payload);
       u32 current_length = dlen - p;
       if (p + sizeof (*ikep) > dlen)
 	return 0;
@@ -1406,6 +1416,7 @@ ikev2_process_informational_req (vlib_main_t * vm,
 	}
       else if (payload == IKEV2_PAYLOAD_DELETE)	/* 42 */
 	{
+    clib_warning("ikev2: Receive IKEV2_PAYLOAD_DELETE - 1");
 	  sa->del = ikev2_parse_delete_payload (ikep, current_length);
 	}
       else if (payload == IKEV2_PAYLOAD_VENDOR)	/* 43 */
@@ -1482,6 +1493,7 @@ ikev2_process_create_child_sa_req (vlib_main_t * vm,
 	}
       else if (payload == IKEV2_PAYLOAD_DELETE)
 	{
+    clib_warning("ikev2: Receive IKEV2_PAYLOAD_DELETE - 2");
 	  sa->del = ikev2_parse_delete_payload (ikep, current_length);
 	}
       else if (payload == IKEV2_PAYLOAD_VENDOR)
@@ -1514,6 +1526,10 @@ ikev2_process_create_child_sa_req (vlib_main_t * vm,
       p += plen;
     }
 
+  PRINT_IKE("", ike, sa)
+  ikev2_elog_debug("ike_hdr_is_response is %d proposal->protocol_id %d",
+    ike_hdr_is_response (ike), proposal->protocol_id);
+
 #ifdef FLEXIWAN_FIX
   if (ike_hdr_is_response (ike) && proposal
       && proposal->protocol_id == IKEV2_PROTOCOL_ESP)
@@ -1523,6 +1539,7 @@ ikev2_process_create_child_sa_req (vlib_main_t * vm,
 #endif /* FLEXIWAN_FIX */
     {
       ikev2_rekey_t *rekey = sa->rekey;
+      ikev2_elog_debug("Process child SA");
       if (vec_len (rekey) == 0)
 	goto cleanup_and_exit;
       rekey->protocol_id = proposal->protocol_id;
@@ -1544,6 +1561,7 @@ ikev2_process_create_child_sa_req (vlib_main_t * vm,
   else if (rekeying)
     {
       ikev2_rekey_t *rekey;
+      ikev2_elog_debug("Process create new child SA");
       child_sa = ikev2_sa_get_child (sa, n->spi, n->protocol_id, 1);
       if (!child_sa)
 	{
@@ -1567,7 +1585,10 @@ ikev2_process_create_child_sa_req (vlib_main_t * vm,
       RAND_bytes ((u8 *) sa->r_nonce, IKEV2_NONCE_SIZE);
     }
   else
+    {
+      ikev2_elog_debug("Process create child SA - cleanup_and_exit");
     goto cleanup_and_exit;
+    }
   vec_free (n);
   return 1;
 
@@ -1970,6 +1991,7 @@ ikev2_add_tunnel_from_main (ikev2_add_ipsec_tunnel_args_t * a)
   vec_add1 (sas_in, a->remote_sa_id);
   if (a->is_rekey)
     {
+      clib_warning ("ikev2: ipsec_tun_protect_del(%d) - 1", sw_if_index);
       ipsec_tun_protect_del (sw_if_index, NULL);
 
       /* replace local SA immediately */
@@ -2338,8 +2360,10 @@ ikev2_del_tunnel_from_main (ikev2_del_ipsec_tunnel_args_t * a)
       vnet_sw_interface_admin_down (vnet_get_main (), sw_if_index);
     }
 
-  if (~0 != sw_if_index)
+  if (~0 != sw_if_index) {
+    clib_warning ("ikev2: ipsec_tun_protect_del(%d) - 2", sw_if_index);
     ipsec_tun_protect_del (sw_if_index, NULL);
+  }
 
   ipsec_sa_unlock_id (a->remote_sa_id);
   ipsec_sa_unlock_id (a->local_sa_id);
@@ -2526,6 +2550,7 @@ ikev2_generate_message (vlib_buffer_t * b, ikev2_sa_t * sa,
       /* if pending delete */
       if (sa->del)
 	{
+    clib_warning("ikev2: Pending delete sa->del protocol_id %d", sa->del[0].protocol_id);
 	  if (sa->del[0].protocol_id == IKEV2_PROTOCOL_IKE)
 	    {
 	      if (ike_hdr_is_request (ike))
@@ -2626,6 +2651,8 @@ ikev2_generate_message (vlib_buffer_t * b, ikev2_sa_t * sa,
   ike->version = IKE_VERSION_2;
   ike->nextpayload = IKEV2_PAYLOAD_SK;
   tlen = sizeof (*ike);
+
+  PRINT_IKE("", ike, sa)
 
   if (sa->is_initiator)
     ike->flags |= IKEV2_HDR_FLAG_INITIATOR;
@@ -2757,6 +2784,8 @@ ikev2_retransmit_sa_init_one (ikev2_sa_t * sa, ike_header_t * ike,
 	      ike->version = tmp->version;
 	      ike->exchange = tmp->exchange;
 	      ike->flags = tmp->flags;
+        clib_warning ("retrnsmit SA init ike->msgid %d tmp->msgid %d ike->flags %d tmp->flags %d",
+          ike->msgid, tmp->msgid, ike->flags, tmp->flags);
 	      ike->msgid = tmp->msgid;
 	      ike->length = tmp->length;
 	      clib_memcpy_fast (ike->payload, tmp->payload,
@@ -2811,11 +2840,13 @@ ikev2_retransmit_sa_init (ike_header_t * ike, ip_address_t iaddr,
 static u32
 ikev2_retransmit_resp (ikev2_sa_t * sa, ike_header_t * ike)
 {
+  PRINT_IKE("", ike, sa)
   if (ike_hdr_is_response (ike))
     return 0;
 
   u32 msg_id = clib_net_to_host_u32 (ike->msgid);
 
+  clib_warning ("f retransmit SA response msg_id %d", msg_id);
 #ifdef FLEXIWAN_FIX
   if (msg_id > sa->last_msg_id || msg_id == 0)
 #else
@@ -2838,6 +2869,7 @@ ikev2_retransmit_resp (ikev2_sa_t * sa, ike_header_t * ike)
       ike->version = tmp->version;
       ike->exchange = tmp->exchange;
       ike->flags = tmp->flags;
+      clib_warning ("retransmitted req ike->msgid %d tmp->msgid %d", ike->msgid, tmp->msgid);
       ike->msgid = tmp->msgid;
       ike->length = tmp->length;
       clib_memcpy_fast (ike->payload, tmp->payload, slen - sizeof (*ike));
@@ -3049,11 +3081,15 @@ ikev2_node_internal (vlib_main_t * vm,
 	  goto dispatch0;
 	}
 
+  clib_warning ("Received NEW PKT type %d flags %d msg_id %d",
+    ike0->exchange, ike0->flags, clib_net_to_host_u32(ike0->msgid));
+
       if (ike0->exchange == IKEV2_EXCHANGE_SA_INIT)
 	{
 	  sa0 = &sa;
 	  clib_memset (sa0, 0, sizeof (*sa0));
 
+    PRINT_IKE("", ike0, sa0)
 	  if (ike_hdr_is_initiator (ike0))
 	    {
 	      if (ike0->rspi == 0)
@@ -3100,7 +3136,10 @@ ikev2_node_internal (vlib_main_t * vm,
 		  if (sa0->state == IKEV2_STATE_SA_INIT
 		      || sa0->state == IKEV2_STATE_NOTIFY_AND_DELETE)
 		    {
+          clib_warning ("gen_message ike0->msgid %d", clib_net_to_host_u32(ike0->msgid));
+          PRINT_IKE("before", ike0, sa0)
 		      ike0->flags = IKEV2_HDR_FLAG_RESPONSE;
+          PRINT_IKE("after", ike0, sa0)
 		      slen = ikev2_generate_message (b0, sa0, ike0, 0, udp0);
 		      if (~0 == slen)
 			vlib_node_increment_counter (vm, node->node_index,
@@ -3148,10 +3187,13 @@ ikev2_node_internal (vlib_main_t * vm,
 			  ikev2_complete_sa_data (sa0, sai);
 			  ikev2_calc_keys (sa0);
 			  ikev2_sa_auth_init (sa0);
+        PRINT_IKE("before", ike0, sa0)
 			  ike0->flags = IKEV2_HDR_FLAG_INITIATOR;
 			  ike0->msgid =
 			    clib_net_to_host_u32 (sai->last_init_msg_id);
 			  sa0->last_init_msg_id = sai->last_init_msg_id + 1;
+        PRINT_IKE("after", ike0, sa0)
+        clib_warning ("gen_message ike0->msgid %d", clib_net_to_host_u32(ike0->msgid));
 			  slen =
 			    ikev2_generate_message (b0, sa0, ike0, 0, udp0);
 			  if (~0 == slen)
@@ -3188,6 +3230,7 @@ ikev2_node_internal (vlib_main_t * vm,
 	  if (p)
 	    {
 	      sa0 = pool_elt_at_index (ptd->sas, p[0]);
+        clib_warning ("1 - retransmit SA response msg_id %d", clib_net_to_host_u32(ike0->msgid));
 	      slen = ikev2_retransmit_resp (sa0, ike0);
 	      if (slen)
 		{
@@ -3202,6 +3245,7 @@ ikev2_node_internal (vlib_main_t * vm,
 		}
 
 	      sa0->dst_port = clib_net_to_host_u16 (udp0->src_port);
+        clib_warning ("ikev2_process_auth_req msg_id %d", clib_net_to_host_u32(ike0->msgid));
 	      res = ikev2_process_auth_req (vm, sa0, ike0, rlen);
 	      if (res)
 		ikev2_sa_auth (sa0);
@@ -3213,6 +3257,7 @@ ikev2_node_internal (vlib_main_t * vm,
 		  ikev2_initial_contact_cleanup (ptd, sa0);
 		  ikev2_sa_match_ts (sa0);
 		  if (sa0->state != IKEV2_STATE_TS_UNACCEPTABLE)
+        clib_warning ("ikev2: ikev2_node_internal() - 1");
 		    ikev2_create_tunnel_interface (vm, sa0,
 						   &sa0->childs[0],
 						   p[0], 0, 0);
@@ -3224,7 +3269,10 @@ ikev2_node_internal (vlib_main_t * vm,
 		}
 	      else
 		{
+      PRINT_IKE("before", ike0, sa0)
 		  ike0->flags = IKEV2_HDR_FLAG_RESPONSE;
+      PRINT_IKE("after", ike0, sa0)
+      clib_warning ("gen_message ike0->msgid %d", clib_net_to_host_u32(ike0->msgid));
 		  slen = ikev2_generate_message (b0, sa0, ike0, 0, udp0);
 		  if (~0 == slen)
 		    vlib_node_increment_counter (vm, node->node_index,
@@ -3240,6 +3288,7 @@ ikev2_node_internal (vlib_main_t * vm,
 	  if (p)
 	    {
 	      sa0 = pool_elt_at_index (ptd->sas, p[0]);
+        clib_warning ("2 - retransmit SA response msg_id %d", clib_net_to_host_u32(ike0->msgid));
 	      slen = ikev2_retransmit_resp (sa0, ike0);
 	      if (slen)
 		{
@@ -3276,6 +3325,7 @@ ikev2_node_internal (vlib_main_t * vm,
 						    !sa0->is_initiator);
 			if (ch_sa)
 			  {
+          clib_warning ("ikev2: ikev2_delete_tunnel_interface() - 2");
 			    ikev2_delete_tunnel_interface (km->vnet_main,
 							   sa0, ch_sa);
 			    if (!sa0->is_initiator)
@@ -3296,7 +3346,10 @@ ikev2_node_internal (vlib_main_t * vm,
 		}
 	      if (ike_hdr_is_request (ike0))
 		{
+      PRINT_IKE("before", ike0, sa0)
 		  ike0->flags = IKEV2_HDR_FLAG_RESPONSE;
+      PRINT_IKE("after", ike0, sa0)
+      clib_warning ("gen_message ike0->msgid %d", clib_net_to_host_u32(ike0->msgid));
 		  slen = ikev2_generate_message (b0, sa0, ike0, 0, udp0);
 		  if (~0 == slen)
 		    vlib_node_increment_counter (vm, node->node_index,
@@ -3312,6 +3365,7 @@ ikev2_node_internal (vlib_main_t * vm,
 	  if (p)
 	    {
 	      sa0 = pool_elt_at_index (ptd->sas, p[0]);
+        clib_warning ("3 - retransmit SA response msg_id %d", clib_net_to_host_u32(ike0->msgid));
 	      slen = ikev2_retransmit_resp (sa0, ike0);
 	      if (slen)
 		{
@@ -3351,6 +3405,7 @@ ikev2_node_internal (vlib_main_t * vm,
 		      ikev2_create_tunnel_interface (vm, sa0, child, p[0],
 						     child - sa0->childs, 1);
 		    }
+      PRINT_IKE("", ike0, sa0)
 		  if (ike_hdr_is_response (ike0))
 		    {
 		      vec_free (sa0->rekey);
@@ -3358,6 +3413,8 @@ ikev2_node_internal (vlib_main_t * vm,
 		  else
 		    {
 		      ike0->flags = IKEV2_HDR_FLAG_RESPONSE;
+          PRINT_IKE("after", ike0, sa0)
+          clib_warning ("gen_message ike0->msgid %d", clib_net_to_host_u32(ike0->msgid));
 		      slen = ikev2_generate_message (b0, sa0, ike0, 0, udp0);
 		      if (~0 == slen)
 			vlib_node_increment_counter (vm, node->node_index,
@@ -3871,6 +3928,7 @@ ikev2_initiate_delete_ike_sa_internal (vlib_main_t * vm,
   u32 bi0 = 0;
   int len;
 
+  clib_warning("ikev2: Initiate delete ike SA internal sa->ispi %lx", sa->ispi);
   vec_resize (sa->del, 1);
   sa->del->protocol_id = IKEV2_PROTOCOL_IKE;
   sa->del->spi = sa->ispi;
@@ -3888,9 +3946,12 @@ ikev2_initiate_delete_ike_sa_internal (vlib_main_t * vm,
       ike0->exchange = IKEV2_EXCHANGE_INFORMATIONAL;
       ike0->ispi = clib_host_to_net_u64 (sa->ispi);
       ike0->rspi = clib_host_to_net_u64 (sa->rspi);
+      PRINT_IKE("before", ike0, sa);
       ike0->flags = 0;
       ike0->msgid = clib_host_to_net_u32 (sa->last_init_msg_id);
       sa->last_init_msg_id += 1;
+      PRINT_IKE("after", ike0, sa)
+      clib_warning ("gen_message ike0->msgid %d", clib_net_to_host_u32(ike0->msgid));
       len = ikev2_generate_message (b0, sa, ike0, 0, 0);
       if (~0 == len)
 	return;
@@ -3915,8 +3976,10 @@ ikev2_initiate_delete_ike_sa_internal (vlib_main_t * vm,
 
 delete_sa:
   /* delete local SA */
-  vec_foreach (c, sa->childs)
+  vec_foreach (c, sa->childs) {
+    clib_warning ("ikev2: ikev2_delete_tunnel_interface() - 4");
     ikev2_delete_tunnel_interface (km->vnet_main, sa, c);
+  }
 
   u64 rspi = sa->rspi;
   ikev2_sa_free_all_vec (sa);
@@ -4685,7 +4748,9 @@ ikev2_initiate_sa_init (vlib_main_t * vm, u8 * name)
   ike0->ispi = clib_host_to_net_u64 (sa.ispi);
   ike0->rspi = 0;
   ike0->msgid = 0;
+  clib_warning ("Initiate SA INIT ike0->msgid %d", ike0->msgid);
   sa.last_init_msg_id += 1;
+  PRINT_IKE("", ike0, (&sa));
 
   /* store whole IKE payload - needed for PSK auth */
   vec_reset_length (sa.last_sa_init_req_packet_data);
@@ -4747,6 +4812,7 @@ ikev2_delete_child_sa_internal (vlib_main_t * vm, ikev2_sa_t * sa,
   vlib_buffer_t *b0;
   int len;
 
+  clib_warning("ikev2: Initiate delete child SA internal sa->ispi %lx", sa->ispi);
   bi0 = ikev2_get_new_ike_header_buff (vm, &b0);
   if (!bi0)
     {
@@ -4764,6 +4830,8 @@ ikev2_delete_child_sa_internal (vlib_main_t * vm, ikev2_sa_t * sa,
   sa->del->spi = csa->i_proposals->spi;
   ike0->msgid = clib_host_to_net_u32 (sa->last_init_msg_id);
   sa->last_init_msg_id += 1;
+  PRINT_IKE("", ike0, sa);
+  clib_warning ("gen_message ike0->msgid %d", clib_net_to_host_u32(ike0->msgid));
   len = ikev2_generate_message (b0, sa, ike0, 0, 0);
   if (~0 == len)
     return;
@@ -4774,6 +4842,7 @@ ikev2_delete_child_sa_internal (vlib_main_t * vm, ikev2_sa_t * sa,
 		  ikev2_get_port (sa), sa->dst_port, sa->sw_if_index, sa);
 
   /* delete local child SA */
+  clib_warning ("ikev2: ikev2_delete_tunnel_interface() - 5");
   ikev2_delete_tunnel_interface (km->vnet_main, sa, csa);
   ikev2_sa_del_child_sa (sa, csa);
 #ifdef FLEXIWAN_FIX
@@ -4884,6 +4953,7 @@ ikev2_rekey_child_sa_internal (vlib_main_t * vm, ikev2_sa_t * sa,
   ike0->rspi = clib_host_to_net_u64 (sa->rspi);
   ike0->msgid = clib_host_to_net_u32 (sa->last_init_msg_id);
   sa->last_init_msg_id += 1;
+  PRINT_IKE("", ike0, sa);
 
   ikev2_rekey_t *rekey;
   vec_reset_length (sa->rekey);
@@ -4894,6 +4964,7 @@ ikev2_rekey_child_sa_internal (vlib_main_t * vm, ikev2_sa_t * sa,
   RAND_bytes ((u8 *) & proposals[0].spi, sizeof (proposals[0].spi));
   rekey->spi = proposals[0].spi;
   rekey->ispi = csa->i_proposals->spi;
+  clib_warning ("gen_message ike0->msgid %d", clib_net_to_host_u32(ike0->msgid));
   len = ikev2_generate_message (b0, sa, ike0, proposals, 0);
   if (~0 == len)
     return;
@@ -5385,6 +5456,8 @@ ikev2_send_informational_request (ikev2_sa_t * sa)
   ike0->msgid = clib_host_to_net_u32 (sa->last_init_msg_id);
   ike0->flags = 0;
   sa->last_init_msg_id += 1;
+  PRINT_IKE("", ike0, sa);
+  clib_warning ("gen_message ike0->msgid %d", clib_net_to_host_u32(ike0->msgid));
   len = ikev2_generate_message (b0, sa, ike0, 0, 0);
   if (~0 == len)
     return;
@@ -5510,6 +5583,7 @@ ikev2_mngr_process_fn (vlib_main_t * vm, vlib_node_runtime_t * rt,
 	  u8 reinitiate = (sa->is_initiator && sa->profile_index != ~0);
 	  vec_foreach (c, sa->childs)
 	  {
+      clib_warning ("ikev2: ikev2_delete_tunnel_interface() - 6");
 	    ikev2_delete_tunnel_interface (km->vnet_main, sa, c);
 	    ikev2_sa_del_child_sa (sa, c);
 	  }

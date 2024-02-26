@@ -322,6 +322,7 @@ ikev2_calc_integr (ikev2_sa_transform_t * tr, v8 * key, u8 * data, int len)
 
   r = vec_new (u8, tr->key_len);
 
+#if 0
   if (tr->md == EVP_sha1 ())
     {
       ikev2_elog_debug ("integrity checking with sha1");
@@ -330,6 +331,7 @@ ikev2_calc_integr (ikev2_sa_transform_t * tr, v8 * key, u8 * data, int len)
     {
       ikev2_elog_debug ("integrity checking with sha256");
     }
+#endif
 
   /* verify integrity of data */
   HMAC_Init_ex (ctx, key, vec_len (key), tr->md, NULL);

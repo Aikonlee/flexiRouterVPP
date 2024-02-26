@@ -1020,6 +1020,11 @@ dpdk_ipsec_main_init (vlib_main_t * vm)
   clib_error_t *error = NULL;
   u32 skip_master, n_mains;
 
+  vlib_log_warn (dpdk_main.log_default, "VPP build!!!");
+#if CLIB_DEBUG > 0
+  vlib_log_warn (dpdk_main.log_default, "VPP DEBUG build!!!");
+#endif
+
   n_mains = tm->n_vlib_mains;
   skip_master = vlib_num_workers () > 0;
 
