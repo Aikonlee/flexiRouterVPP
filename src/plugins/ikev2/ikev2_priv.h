@@ -54,6 +54,47 @@
 #include <openssl/hmac.h>
 #include <openssl/evp.h>
 
+#ifdef FLEXIWAN_FEATURE
+
+#define ikev2_log_level_t vlib_log_level_t
+
+#define IKEV2_LOG_NONE VLIB_LOG_LEVEL_UNKNOWN
+#define IKEV2_LOG_ERROR VLIB_LOG_LEVEL_ERR
+#define IKEV2_LOG_WARNING VLIB_LOG_LEVEL_WARNING
+#define IKEV2_LOG_INFO VLIB_LOG_LEVEL_INFO
+#define IKEV2_LOG_DEBUG VLIB_LOG_LEVEL_DEBUG
+#define IKEV2_LOG_MAX VLIB_LOG_N_LEVELS
+
+#define ikev2_elog_error(...) \
+  vlib_log(VLIB_LOG_LEVEL_ERR, ikev2_main.log_class, __VA_ARGS__)
+#define ikev2_elog_warning(...) \
+  vlib_log(VLIB_LOG_LEVEL_WARNING, ikev2_main.log_class, __VA_ARGS__)
+#define ikev2_elog_debug(...) \
+  vlib_log(VLIB_LOG_LEVEL_DEBUG, ikev2_main.log_class, __VA_ARGS__)
+#define ikev2_elog_detail(...) \
+  vlib_log(VLIB_LOG_LEVEL_DEBUG, ikev2_main.log_class, __VA_ARGS__)
+
+#define ikev2_elog_sa_state(_format, _ispi) clib_warning(_format, _ispi)
+
+#define ikev2_elog_exchange_internal(_format, _ispi, _rspi, _addr1, _addr2, _addr3, _addr4) \
+  ikev2_elog_debug(_format, _ispi, _rspi, _addr1, _addr2, _addr3, _addr4)
+
+#define IKE_ELOG_IP4_FMT "%d.%d.%d.%d"
+#define IKE_ELOG_IP6_FMT "[v6]:%x%x:%x%x"
+
+#define ikev2_elog_exchange(_fmt, _ispi, _rspi, _addr, _v4)                         \
+do {                                                                                \
+  if (_v4)                                                                          \
+    ikev2_elog_exchange_internal (_fmt IKE_ELOG_IP4_FMT, _ispi, _rspi,              \
+    _addr & 0xFF, (_addr >> 8) & 0xFF, (_addr >> 16) & 0xFF, (_addr >> 24) & 0xFF); \
+} while (0)
+
+#define ikev2_elog_uint(_level, _format, _val) ikev2_elog_debug(_format, _val)
+
+#define ikev2_elog_uint_peers(_level, _format, _val, _ip1, _ip2)              \
+  ikev2_elog_debug(_format, _val, _ip1, _ip2)
+
+#else
 #define foreach_ikev2_log_level \
   _(0x00, LOG_NONE)             \
   _(0x01, LOG_ERROR)            \
@@ -199,6 +240,7 @@ do {                                                                          \
   _ikev2_elog(IKEV2_LOG_DEBUG, "[debug] " _msg)
 #define ikev2_elog_detail(_msg) \
   _ikev2_elog(IKEV2_LOG_DETAIL, "[detail] " _msg)
+#endif
 
 /* logging for main thread */
 #define ikev2_log_error(...) \

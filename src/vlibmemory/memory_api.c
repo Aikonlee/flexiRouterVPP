@@ -546,8 +546,10 @@ vl_mem_send_client_keepalive_w_reg (api_main_t * am, f64 now,
 	      q = regp->vl_input_queue;
 	      if (kill (q->consumer_pid, 0) >= 0)
 		{
+/*
 		  clib_warning ("REAPER: lazy binary API client '%s'",
 				regp->name);
+*/
 		  regp->unanswered_pings = 0;
 		  regp->last_heard = now;
 		}

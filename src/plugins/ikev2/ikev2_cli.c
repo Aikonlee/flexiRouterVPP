@@ -233,6 +233,22 @@ format_ikev2_sa (u8 * s, va_list * va)
   return s;
 }
 
+u8 *
+format_ikev2_sa_childs (u8 * s, va_list * va)
+{
+  ikev2_sa_t *sa = va_arg (*va, ikev2_sa_t *);
+  ikev2_child_sa_t *child;
+  u32 indent = 1;
+
+  vec_foreach (child, sa->childs)
+  {
+    s = format (s, "%U%U", format_white_space, indent + 2,
+		format_ikev2_child_sa, child, child - sa->childs);
+  }
+
+  return s;
+}
+
 static clib_error_t *
 show_ikev2_sa_command_fn (vlib_main_t * vm,
 			  unformat_input_t * input, vlib_cli_command_t * cmd)
