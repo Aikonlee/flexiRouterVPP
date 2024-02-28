@@ -31,6 +31,7 @@
  *   - Port fix: ikev2: do not accept rekey until old SA is deleted.
  *     https://github.com/FDio/vpp/commit/7e6ffba672875f1070348753890d023695d73be6
  *   - is_initiated : Protect SA_INIT state from ikev2_mngr_reconnect() process
+ *   - ikev2_sa_get_td_for_type : iterate over all proposals not only first one
  *  List of features made for FlexiWAN (denoted by FLEXIWAN_FEATURE flag):
  *   - New parameter for ipip_add_tunnel() API - GW - to accommodate path selection policy for peer
  *     tunnels - to enforce tunnel traffic to be sent on labeled WAN interface, and not according
@@ -325,6 +326,33 @@ done:
   return rv;
 }
 
+#ifdef FLEXIWAN_FIX
+ikev2_sa_transform_t *
+ikev2_sa_get_td_for_type (ikev2_sa_proposal_t *proposals,
+			  ikev2_transform_type_t type)
+{
+  ikev2_sa_proposal_t *p;
+  ikev2_sa_transform_t *t;
+  ikev2_sa_transform_t *td = 0;
+
+  if (!proposals)
+    return 0;
+
+  vec_foreach (p, proposals)
+  {
+    vec_foreach (t, p->transforms)
+    {
+      if (t->type == type)
+      {
+        td = ikev2_find_transform_data (t);
+        if (td)
+          return td;
+      }
+    }
+  }
+  return 0;
+}
+#else
 ikev2_sa_transform_t *
 ikev2_sa_get_td_for_type (ikev2_sa_proposal_t * p,
 			  ikev2_transform_type_t type)
@@ -341,6 +369,7 @@ ikev2_sa_get_td_for_type (ikev2_sa_proposal_t * p,
   }
   return 0;
 }
+#endif /* FLEXIWAN_FIX */
 
 ikev2_child_sa_t *
 ikev2_sa_get_child (ikev2_sa_t * sa, u32 spi, ikev2_protocol_id_t prot_id,
@@ -1823,6 +1852,9 @@ ikev2_process_create_child_sa_req (vlib_main_t * vm,
 	  rekey->rekeying = rekeying;
 	  ikev2_process_create_child_sa_rekey (
 	       sa, rekey, proposal, tsi, tsr, nonce, nonce_len);
+#ifdef FLEXIWAN_FIX
+	  rekey->i_proposal->spi = n->spi;
+#endif /* FLEXIWAN_FIX */
   }
 #else
     goto cleanup_and_exit;

@@ -47,6 +47,11 @@
  *
  *  List of fixes made for FlexiWAN (denoted by FLEXIWAN_FIX flag):
  *   - identity_nat_tcp_out2in: Fix to make out2in identity NAT TCP flows work
+ *   - set_correct_table_for_lookup: In nat44_ed_not_translate_output_feature
+ *     function, the lookup table is wrongly used. This function is called in
+ *     the in2out direction. So, the direct lookup (not reversed) based on
+ *     packet header need to be made in the in2out table.
+ *
  */
 
 #include <vlib/vlib.h>
@@ -748,38 +753,16 @@ nat44_ed_not_translate_output_feature (snat_main_t * sm, ip4_header_t * ip,
   /* src NAT check */
   init_ed_k (&kv, ip->src_address, src_port, ip->dst_address, dst_port,
 	     tx_fib_index, ip->protocol);
+#ifdef FLEXIWAN_FIX /* FLEXIWAN_FIX - set_correct_table_for_lookup */
+  if (!clib_bihash_search_16_8 (&tsm->in2out_ed, &kv, &value))
+#else  /* FLEXIWAN_FIX - set_correct_table_for_lookup */
   if (!clib_bihash_search_16_8 (&sm->out2in_ed, &kv, &value))
+#endif /* FLEXIWAN_FIX - set_correct_table_for_lookup */
     {
-#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1 */
-      /*
-       * Allow output feature NAT for NAT44-1to1 sessions that were setup
-       * during earlier NAT-interface traversals by the packet.
-       *
-       * This change allows the output-feature NAT for packets that have
-       * already matched NAT44-1to1 (and have sessions)
-       * Example: Allow [NAT44-1to1 applied on LAN] + [WAN-NAT]
-       */ 
-      if ((thread_index != ed_value_get_thread_index (&value)) &&
-          (nat44_ed_matches_1to1_action (ip->src_address, ip->dst_address)))
-        {
-          /*
-           * The session match is from NAT44-1to1. Proceed with new session
-           * creation on the output-feature interface
-           */
-          return 0;
-        }
       ASSERT (thread_index == ed_value_get_thread_index (&value));
       s =
 	pool_elt_at_index (tsm->sessions,
 			   ed_value_get_session_index (&value));
-      if (is_nat44_1to1_session (s))
-        return 0;
-#else /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
-      ASSERT (thread_index == ed_value_get_thread_index (&value));
-      s =
-	pool_elt_at_index (tsm->sessions,
-			   ed_value_get_session_index (&value));
-#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
       if (nat44_is_ses_closed (s)
 	  && (!s->tcp_closed_timestamp || now >= s->tcp_closed_timestamp))
 	{
@@ -792,7 +775,11 @@ nat44_ed_not_translate_output_feature (snat_main_t * sm, ip4_header_t * ip,
   /* dst NAT check */
   init_ed_k (&kv, ip->dst_address, dst_port, ip->src_address, src_port,
 	     rx_fib_index, ip->protocol);
+#ifdef FLEXIWAN_FIX /* FLEXIWAN_FIX - set_correct_table_for_lookup */
+  if (!clib_bihash_search_16_8 (&sm->out2in_ed, &kv, &value))
+#else  /* FLEXIWAN_FIX - set_correct_table_for_lookup */
   if (!clib_bihash_search_16_8 (&tsm->in2out_ed, &kv, &value))
+#endif /* FLEXIWAN_FIX - set_correct_table_for_lookup */
     {
       ASSERT (thread_index == ed_value_get_thread_index (&value));
       s =
