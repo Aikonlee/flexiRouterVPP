@@ -1106,10 +1106,27 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
     const fib_route_path_t *rpath;
     fib_node_index_t pi;
 
+#ifdef FLEXIWAN_FIX
+    /*
+     * I am basing this patch fix based on the fix-outline of the below commit.
+     * https://gitlab.com/flexiwangroup/flexiroutervpp/-/merge_requests/182
+     * It can be seen that the ticket
+     * https://gitlab.com/flexiwangroup/flexirouter/-/issues/159
+     * is being worked for 6.4.1 release. Likely post fixing the ticket, this
+     * patch should not be required
+     */
+    orig_path_list = fib_path_list_get(orig_path_list_index);
+    if (orig_path_list->fpl_paths == NULL)
+      return FIB_NODE_INDEX_INVALID;
+    path_list = fib_path_list_alloc(&path_list_index);
+
+    flags = fib_path_list_flags_fixup(flags);
+#else
     path_list = fib_path_list_alloc(&path_list_index);
 
     flags = fib_path_list_flags_fixup(flags);
     orig_path_list = fib_path_list_get(orig_path_list_index);
+#endif
 
     FIB_PATH_LIST_DBG(orig_path_list, "copy-remove");
 
