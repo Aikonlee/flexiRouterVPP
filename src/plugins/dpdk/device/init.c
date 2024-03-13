@@ -586,6 +586,7 @@ dpdk_lib_init (dpdk_main_t * dm)
 	      /* Drivers with valid speed_capa set */
 	    case VNET_DPDK_PMD_E1000EM:
 	    case VNET_DPDK_PMD_IGB:
+	    case VNET_DPDK_PMD_IGC:
 	    case VNET_DPDK_PMD_IXGBE:
 	    case VNET_DPDK_PMD_I40E:
 	    case VNET_DPDK_PMD_ICE:
