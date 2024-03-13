@@ -4017,10 +4017,12 @@ nat44_ed_get_worker_out2in_cb (vlib_buffer_t * b, ip4_header_t * ip,
 
   /* fix_nat_drop_for_re_entered_packets */
   // If it is re-entered packet, return the cached thread index
-  if (PREDICT_FALSE
-      ((b->flags & VNET_BUFFER_F_CHECK_NAT_RE_ENTRY) &&
-       (vnet_buffer2 (b)->nat.thread_index < vec_len (sm->per_thread_data))))
-    return vnet_buffer2 (b)->nat.thread_index;
+  if (PREDICT_FALSE (b->flags & VNET_BUFFER_F_CHECK_NAT_RE_ENTRY))
+    {
+      if (nat_ed_check_nat_re_entry (b, rx_fib_index))
+        return vnet_buffer2 (b)->nat.thread_index;
+      b->flags &= ~VNET_BUFFER_F_CHECK_NAT_RE_ENTRY;
+    }
 
   /* Retreive worker index if session already exists */
   if (PREDICT_TRUE (proto == NAT_PROTOCOL_UDP || proto == NAT_PROTOCOL_TCP))
@@ -4033,12 +4035,9 @@ nat44_ed_get_worker_out2in_cb (vlib_buffer_t * b, ip4_header_t * ip,
       if (PREDICT_TRUE (!clib_bihash_search_16_8 (&sm->out2in_ed,
                                                   &kv16, &value16)))
         {
-          tsm =
-            vec_elt_at_index (sm->per_thread_data,
-                              ed_value_get_thread_index (&value16));
           vnet_buffer2 (b)->nat.ed_out2in_nat_session_index =
             ed_value_get_session_index (&value16);
-          next_worker_index = sm->first_worker_index + tsm->thread_index;
+          next_worker_index = ed_value_get_thread_index (&value16);
           nat_elog_debug_handoff ("HANDOFF OUT2IN (session)",
                                   next_worker_index, rx_fib_index,
                                   clib_net_to_host_u32 (ip->
@@ -4055,10 +4054,7 @@ nat44_ed_get_worker_out2in_cb (vlib_buffer_t * b, ip4_header_t * ip,
           if (PREDICT_TRUE (!clib_bihash_search_16_8 (&sm->out2in_ed,
                                                       &kv16, &value16)))
             {
-              tsm =
-                vec_elt_at_index (sm->per_thread_data,
-                                  ed_value_get_thread_index (&value16));
-              next_worker_index = sm->first_worker_index + tsm->thread_index;
+              next_worker_index = ed_value_get_thread_index (&value16);
               nat_elog_debug_handoff ("HANDOFF OUT2IN (session)",
                                       next_worker_index, rx_fib_index,
                                       clib_net_to_host_u32 (ip->
