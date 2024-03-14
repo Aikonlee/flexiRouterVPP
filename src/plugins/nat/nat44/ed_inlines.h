@@ -30,6 +30,11 @@
  *     respective interface address for NAT (Provides multiwan-dia support).
  *     The feature also has support to invalidate the NAT session on
  *     NAT-interface change due to routing decision changes.
+ *
+ *   - fix_nat_drop_for_re_entered_packets: In certain packet flow like
+ *     reassembled packets, the packet is looped back into the ip input node.
+ *     In such cases, the already de-NATed packet gets dropped in NAT due to
+ *     lookup failure. The fix validates re_entry packets and prevents nat drop
  */
 
 #ifndef __included_ed_inlines_h__
@@ -403,5 +408,55 @@ nat44_ed_recover_session (snat_session_t *s, u32 sw_if_index, u32 thread_index,
   return 0;
 }
 #endif
+
+#ifdef FLEXIWAN_FIX /* fix_nat_drop_for_re_entered_packets */
+/**
+ * @brief Check if this packet is hitting NAT for second time
+ *
+ * Nodes like full-reassembly can feed packet back into ip-input after
+ * reassembly. This can hit the NAT for second time and the packet can get
+ * dropped as it is already in de-NATed state. To avoid it, the re-entering
+ * packet is marked with CHECK_NAT_RE_ENTRY flag. The NAT module checks if it
+ * is a valid packet using metadata (NAT session and thread index) stored in
+ * the packet buffers.
+ *
+ * @param b             Packet buffer context
+ * @param rx_fib_index  FIB index of the input interface
+ *
+ * returns 1 if it is detected as a valid packet that is possibly entering NAT
+ * for second time.
+ */
+static_always_inline u32
+nat_ed_check_nat_re_entry (vlib_buffer_t * b, u32 rx_fib_index)
+{
+  snat_main_t *sm = &snat_main;
+  if (vnet_buffer2 (b)->nat.thread_index >= vec_len (sm->per_thread_data))
+    return 0;
+  snat_main_per_thread_data_t *tsm =
+    vec_elt_at_index (sm->per_thread_data, vnet_buffer2 (b)->nat.thread_index);
+  if (pool_is_free_index
+      (tsm->sessions,
+       vnet_buffer2 (b)->nat.ed_out2in_nat_session_index))
+    return 0;
+  snat_session_t *s = pool_elt_at_index
+    (tsm->sessions, vnet_buffer2 (b)->nat.ed_out2in_nat_session_index);
+
+  ip4_header_t *ip = vlib_buffer_get_current (b);
+  u32 proto = ip_proto_to_nat_proto (ip->protocol);
+
+  /* check if packet matches a valid existing session */
+  if (s->in2out.addr.as_u32 == ip->dst_address.as_u32
+      && s->in2out.port == vnet_buffer (b)->ip.reass.l4_dst_port
+      && s->nat_proto == proto
+      && s->in2out.fib_index == rx_fib_index
+      && s->ext_host_addr.as_u32 == ip->src_address.as_u32
+      && s->ext_host_port == vnet_buffer (b)->ip.reass.l4_src_port
+      && s->sw_if_index == vnet_buffer (b)->sw_if_index[VLIB_RX]
+      && (s->flags & SNAT_SESSION_FLAG_STALE_NAT_ADDR) == 0)
+    return 1;
+  else
+    return 0;
+}
+#endif /* FLEXIWAN_FIX - fix_nat_drop_for_re_entered_packets */
 
 #endif

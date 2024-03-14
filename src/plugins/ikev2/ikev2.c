@@ -1853,7 +1853,8 @@ ikev2_process_create_child_sa_req (vlib_main_t * vm,
 	  ikev2_process_create_child_sa_rekey (
 	       sa, rekey, proposal, tsi, tsr, nonce, nonce_len);
 #ifdef FLEXIWAN_FIX
-	  rekey->i_proposal->spi = n->spi;
+	  if (rekeying)
+	    rekey->i_proposal->spi = n->spi;
 #endif /* FLEXIWAN_FIX */
   }
 #else

@@ -751,11 +751,13 @@ nat44_ed_not_translate_output_feature (snat_main_t * sm, ip4_header_t * ip,
   u32 tx_fib_index = ip4_fib_table_get_index_for_sw_if_index (tx_sw_if_index);
 
   /* src NAT check */
-  init_ed_k (&kv, ip->src_address, src_port, ip->dst_address, dst_port,
-	     tx_fib_index, ip->protocol);
 #ifdef FLEXIWAN_FIX /* FLEXIWAN_FIX - set_correct_table_for_lookup */
+  init_ed_k (&kv, ip->src_address, src_port, ip->dst_address, dst_port,
+	     rx_fib_index, ip->protocol);
   if (!clib_bihash_search_16_8 (&tsm->in2out_ed, &kv, &value))
 #else  /* FLEXIWAN_FIX - set_correct_table_for_lookup */
+  init_ed_k (&kv, ip->src_address, src_port, ip->dst_address, dst_port,
+	     tx_fib_index, ip->protocol);
   if (!clib_bihash_search_16_8 (&sm->out2in_ed, &kv, &value))
 #endif /* FLEXIWAN_FIX - set_correct_table_for_lookup */
     {
@@ -773,13 +775,34 @@ nat44_ed_not_translate_output_feature (snat_main_t * sm, ip4_header_t * ip,
     }
 
   /* dst NAT check */
+#ifdef FLEXIWAN_FIX /* FLEXIWAN_FIX - set_correct_table_for_lookup */
+  init_ed_k (&kv, ip->src_address, src_port, ip->dst_address, dst_port,
+	     tx_fib_index, ip->protocol);
+  if (!clib_bihash_search_16_8 (&sm->out2in_ed, &kv, &value))
+    {
+      /*
+       * An existing session is found. Check if existing session is from
+       * nat44-1to1. If yes, proceed with output-feature NAT. This allows
+       * internet bound traffic to have two NAT sessions - one for LAN-NAT and
+       * one for internet-outbound from the WAN interface
+       */
+      if (nat44_ed_matches_1to1_action (ip->src_address, ip->dst_address))
+        return 0;
+
+      /* hairpinning */
+      /* *INDENT-OFF* */
+      pool_foreach (i, sm->output_feature_interfaces)
+      {
+        if ((nat_interface_is_inside (i)) && (rx_sw_if_index == i->sw_if_index))
+           return 0;
+      }
+      /* *INDENT-ON* */
+      return 1;
+    }
+#else  /* FLEXIWAN_FIX - set_correct_table_for_lookup */
   init_ed_k (&kv, ip->dst_address, dst_port, ip->src_address, src_port,
 	     rx_fib_index, ip->protocol);
-#ifdef FLEXIWAN_FIX /* FLEXIWAN_FIX - set_correct_table_for_lookup */
-  if (!clib_bihash_search_16_8 (&sm->out2in_ed, &kv, &value))
-#else  /* FLEXIWAN_FIX - set_correct_table_for_lookup */
   if (!clib_bihash_search_16_8 (&tsm->in2out_ed, &kv, &value))
-#endif /* FLEXIWAN_FIX - set_correct_table_for_lookup */
     {
       ASSERT (thread_index == ed_value_get_thread_index (&value));
       s =
@@ -798,6 +821,7 @@ nat44_ed_not_translate_output_feature (snat_main_t * sm, ip4_header_t * ip,
       /* *INDENT-ON* */
       return 1;
     }
+#endif /* FLEXIWAN_FIX - set_correct_table_for_lookup */
 
   return 0;
 }

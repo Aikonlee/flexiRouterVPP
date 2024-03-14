@@ -985,55 +985,6 @@ create_ses:
   return s;
 }
 
-#ifdef FLEXIWAN_FIX /* fix_nat_drop_for_re_entered_packets */
-/**
- * @brief Check if this packet is hitting NAT for second time
- *
- * Nodes like full-reassembly can feed packet back into ip-input after
- * reassembly. This can hit the NAT for second time and the packet can get
- * dropped as it is already in de-NATed state. To avoid it, the re-entering
- * packet is marked with CHECK_NAT_RE_ENTRY flag. The NAT module checks if it
- * is a valid packet using metadata (NAT session and thread index) stored in
- * the packet buffers.
- *
- * @param b             Packet buffer context
- * @param rx_fib_index  FIB index of the input interface
- *
- * returns 1 if it is detected as a valid packet that is possibly entering NAT
- * for second time.
- */
-static u32
-nat_ed_check_nat_re_entry (vlib_buffer_t * b, u32 rx_fib_index)
-{
-  snat_main_t *sm = &snat_main;
-  if (vnet_buffer2 (b)->nat.thread_index >= vec_len (sm->per_thread_data))
-    return 0;
-  snat_main_per_thread_data_t *tsm =
-    vec_elt_at_index (sm->per_thread_data, vnet_buffer2 (b)->nat.thread_index);
-  if (pool_is_free_index
-      (tsm->sessions,
-       vnet_buffer2 (b)->nat.ed_out2in_nat_session_index))
-    return 0;
-  snat_session_t *s = pool_elt_at_index
-    (tsm->sessions, vnet_buffer2 (b)->nat.ed_out2in_nat_session_index);
-
-  ip4_header_t *ip = vlib_buffer_get_current (b);
-  u32 proto = ip_proto_to_nat_proto (ip->protocol);
-
-  /* check if packet matches a valid existing session */
-  if (s->in2out.addr.as_u32 == ip->dst_address.as_u32
-      && s->in2out.port == vnet_buffer (b)->ip.reass.l4_dst_port
-      && s->nat_proto == proto
-      && s->in2out.fib_index == rx_fib_index
-      && s->ext_host_addr.as_u32 == ip->src_address.as_u32
-      && s->ext_host_port == vnet_buffer (b)->ip.reass.l4_src_port
-      && s->sw_if_index == vnet_buffer (b)->sw_if_index[VLIB_RX]
-      && (s->flags & SNAT_SESSION_FLAG_STALE_NAT_ADDR) == 0)
-    return 1;
-  else
-    return 0;
-}
-#endif /* FLEXIWAN_FIX - fix_nat_drop_for_re_entered_packets */
 
 static inline uword
 nat44_ed_out2in_fast_path_node_fn_inline (vlib_main_t * vm,
@@ -1090,6 +1041,16 @@ nat44_ed_out2in_fast_path_node_fn_inline (vlib_main_t * vm,
       rx_fib_index0 =
 	fib_table_get_index_for_sw_if_index (FIB_PROTOCOL_IP4, sw_if_index0);
 
+#ifdef FLEXIWAN_FIX /* fix_nat_drop_for_re_entered_packets */
+      // If it is valid re-entered packet, avoid attempt to double de-NAT
+      if (PREDICT_FALSE (b0->flags & VNET_BUFFER_F_CHECK_NAT_RE_ENTRY))
+        {
+          b0->flags &= ~VNET_BUFFER_F_CHECK_NAT_RE_ENTRY;
+          if (nat_ed_check_nat_re_entry (b0, rx_fib_index0))
+            goto trace0;
+        }
+#endif /* FLEXIWAN_FIX - fix_nat_drop_for_re_entered_packets */
+
       if (PREDICT_FALSE (ip0->ttl == 1))
 	{
 	  vnet_buffer (b0)->sw_if_index[VLIB_TX] = (u32) ~ 0;
@@ -1115,16 +1076,6 @@ nat44_ed_out2in_fast_path_node_fn_inline (vlib_main_t * vm,
       udp0 = ip4_next_header (ip0);
       tcp0 = (tcp_header_t *) udp0;
       proto0 = ip_proto_to_nat_proto (ip0->protocol);
-
-#ifdef FLEXIWAN_FIX /* fix_nat_drop_for_re_entered_packets */
-      // If it is valid re-entered packet, avoid attempt to double de-NAT
-      if (PREDICT_FALSE (b0->flags & VNET_BUFFER_F_CHECK_NAT_RE_ENTRY))
-        {
-          b0->flags &= ~VNET_BUFFER_F_CHECK_NAT_RE_ENTRY;
-          if (nat_ed_check_nat_re_entry (b0, rx_fib_index0))
-            goto trace0;
-        }
-#endif /* FLEXIWAN_FIX - fix_nat_drop_for_re_entered_packets */
 
       if (PREDICT_FALSE (proto0 == NAT_PROTOCOL_OTHER))
 	{
