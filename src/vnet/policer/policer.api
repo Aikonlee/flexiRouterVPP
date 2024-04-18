@@ -66,6 +66,60 @@ define policer_add_del_reply
   u32 policer_index;
 };
 
+/* ifdef FLEXIWAN_FEATURE - policer_enhancements_for_qos */
+/** \brief Modify policer
+    @param client_index - opaque cookie to identify the sender
+    @param context - sender context, to match reply w/ request
+    @param name - policer name
+    @param cir - CIR
+    @param eir - EIR
+    @param cb - Committed Burst
+    @param eb - Excess or Peak Burst
+    @param rate_type - rate type
+    @param round_type - rounding type
+    @param type - policer algorithm
+    @param color_aware - 0=color-blind, 1=color-aware
+    @param conform_action - conform action
+    @param exceed_action - exceed action type
+    @param violate_action - violate action type
+*/
+autoreply define policer_modify_rate
+{
+  u32 client_index;
+  u32 context;
+
+  string name[64];
+  u32 cir;
+  u32 eir;
+  u64 cb;
+  u64 eb;
+  vl_api_sse2_qos_rate_type_t rate_type;
+  vl_api_sse2_qos_round_type_t round_type;
+  vl_api_sse2_qos_policer_type_t type;
+  bool color_aware;
+  vl_api_sse2_qos_action_t conform_action;
+  vl_api_sse2_qos_action_t exceed_action;
+  vl_api_sse2_qos_action_t violate_action;
+};
+
+/** \brief add/delete ip4 policer
+    @param client_index - opaque cookie to identify the sender
+    @param context - sender context, to match reply w/ request
+    @param name - policer name
+    @param sw_if_index - unique interger representing the interface
+    @param is_add - flag to indicate setup or delete 
+*/
+autoreply define ip4_policer_add_del
+{
+  u32 client_index;
+  u32 context;
+
+  string name[64];
+  u32 sw_if_index;
+  bool is_add;
+};
+/* endif FLEXIWAN_FEATURE - policer_enhancements_for_qos */
+
 /** \brief Get list of policers
     @param client_index - opaque cookie to identify the sender
     @param context - sender context, to match reply w/ request

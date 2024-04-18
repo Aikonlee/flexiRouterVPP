@@ -505,7 +505,7 @@ typedef struct
 	struct {
 	  u8 importance:2;
 	  u8 service_class:4;
-	  u8 unused:2;
+	  u8 policer_mark:2;
 	};
 	u8 bits;
     };

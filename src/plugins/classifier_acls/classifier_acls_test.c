@@ -85,6 +85,12 @@ static int api_classifier_acls_set_interface (vat_main_t * vam)
   return 0;
 }
 
+static int api_classifier_acls_set_interface_policer (vat_main_t * vam)
+{
+  return 0;
+}
+
+
 /*
  * List of messages that the classifier_acls test plugin sends,
  * and that the data plane plugin processes

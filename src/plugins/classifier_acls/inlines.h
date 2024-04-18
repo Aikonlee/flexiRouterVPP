@@ -35,9 +35,17 @@ classifier_acls_classify_packet (vlib_buffer_t *b, u32 sw_if_index, u8 is_ip6,
   u32 trace_bitmap;
   u8 action;
   u32 lc_index;
+  u32 acl_list_id;
+  classifier_intf_config_t *config = NULL; 
+  uword *p = hash_get (cmp->config_by_sw_if_index, sw_if_index);
 
-  vec_validate_init_empty (cmp->acl_list_id_by_sw_if_index, sw_if_index, ~0);
-  u32 acl_list_id = cmp->acl_list_id_by_sw_if_index[sw_if_index];
+  if (p)
+    {
+      config = (classifier_intf_config_t *) p[0];
+      acl_list_id = config->acl_list_id; 
+    }
+  else
+    acl_list_id = ~0;
   if ((acl_list_id == ~0) ||
       ((lc_index = cmp->acl_lc_index_by_acl_list_id[acl_list_id]) == ~0))
     {

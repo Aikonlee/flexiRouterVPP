@@ -11,6 +11,15 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Copyright (C) 2024 flexiWAN Ltd.
+ *  List of fixes and changes made for FlexiWAN
+ *  (denoted by FLEXIWAN_FIX and FLEXIWAN_FEATURE flags):
+ *   - policer_enhancements_for_qos: Feature to attach policer as a node to
+ *   interface input. Make API changes to modify an existing policer
+ *   configuration. Make required changes to make it usable as a
+ *   priority aware policer from within the classifier-acls plugin
+ *
  */
 #ifndef __included_policer_h__
 #define __included_policer_h__
@@ -39,6 +48,11 @@ typedef struct
   /* Policer by sw_if_index vector */
   u32 *policer_index_by_sw_if_index;
 
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+  /* Policer IP4 by sw_if_index vector */
+  u32 *ip4_policer_index_by_sw_if_index;
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
+
   /* convenience */
   vlib_main_t *vlib_main;
   vnet_main_t *vnet_main;
@@ -51,6 +65,9 @@ typedef enum
   VNET_POLICER_INDEX_BY_SW_IF_INDEX,
   VNET_POLICER_INDEX_BY_OPAQUE,
   VNET_POLICER_INDEX_BY_EITHER,
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+  VNET_IP4_POLICER_INDEX_BY_SW_IF_INDEX
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
 } vnet_policer_index_t;
 
 typedef enum
@@ -95,6 +112,25 @@ clib_error_t *policer_add_del (vlib_main_t * vm,
 			       u8 * name,
 			       sse2_qos_pol_cfg_params_st * cfg,
 			       u32 * policer_index, u8 is_add);
+
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+typedef enum
+{
+  VNET_IP4_POLICER_NEXT_DROP,
+  VNET_IP4_POLICER_N_NEXT,
+} vnet_policer_ip4_next_t;
+
+int
+policer_modify_rate (vlib_main_t * vm, u8 * name,
+                     sse2_qos_pol_cfg_params_st * cfg);
+
+int
+get_policer_index_by_name (u8 * name);
+
+int
+ip4_policer_add_del (u32 sw_if_index, u8 *config_name, u8 is_add);
+
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
 
 #endif /* __included_policer_h__ */
 
