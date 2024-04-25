@@ -24,18 +24,47 @@
 
 #define CLASSIFIER_MAX_ACL_SETS 4
 
+/*
+ * Struct to reprsent a port that need to be skipped from the classification
+ * functions. This support is required to skip classification on packets
+ * received on encrypted tunnel ports
+ */
+typedef union {
+    struct {
+        u8 protocol;
+        u8 reserved;
+        u16 port;
+    };
+    u32 as_u32;
+} classifier_skip_port_t;
+
+/*
+ * Per interface classifier context
+ */
+typedef struct {
+    u32 acl_list_id;
+    u32 policer_id;
+    u32 enable_drop_check;
+    u32 skip_port_count;
+    u8 enabled;
+    classifier_skip_port_t *skip_port_rules;
+} classifier_intf_config_t;
+
 typedef struct {
    /* ACL plugin context's lc_index indexed with acl-list-id */
     u32 acl_lc_index_by_acl_list_id[CLASSIFIER_MAX_ACL_SETS];
-
-    /* Map of sw_if_index to acl-list-id. Indexed with sw_if_index */
-    u32 *acl_list_id_by_sw_if_index;
 
     /* ACL plugin struct of exported functions */
     acl_plugin_methods_t acl_plugin;
 
     /* Classifer ACLs module user id */
     u32 acl_user_id;
+
+    /* Map of sw_if_index to classifier config. Indexed with sw_if_index */
+    uword * config_by_sw_if_index;
+
+    /* Table to check if port-protocol is set for skip ports on a sw_if_index*/
+    uword * skip_port_rules;
 
     /* API message ID base */
     u16 msg_id_base;

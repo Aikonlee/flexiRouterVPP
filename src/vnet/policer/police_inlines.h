@@ -11,6 +11,15 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Copyright (C) 2024 flexiWAN Ltd.
+ *  List of fixes and changes made for FlexiWAN
+ *  (denoted by FLEXIWAN_FIX and FLEXIWAN_FEATURE flags):
+ *   - policer_enhancements_for_qos: Feature to attach policer as a node to
+ *   interface input. Make API changes to modify an existing policer
+ *   configuration. Make required changes to make it usable as a
+ *   priority aware policer from within the classifier-acls plugin
+ *
  */
 #ifndef __POLICE_INLINES_H__
 #define __POLICE_INLINES_H__
@@ -70,7 +79,20 @@ vnet_policer_police (vlib_main_t * vm,
 
   len = vlib_buffer_length_in_chain (vm, b);
   pol = &pm->policers[policer_index];
+
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+  vlib_thread_main_t *tm = vlib_get_thread_main ();
+  if (tm->n_vlib_mains > 1)
+    clib_spinlock_lock (&pol->lockp);
   col = vnet_police_packet (pol, len, packet_color, time_in_policer_periods);
+  if (tm->n_vlib_mains > 1)
+    clib_spinlock_unlock (&pol->lockp);
+
+  // Mark the policer result in the packet
+  vnet_buffer2 (b)->qos.policer_mark = col;
+#else /* Flexiwan feature - policer_enhancements_for_qos */
+  col = vnet_police_packet (pol, len, packet_color, time_in_policer_periods);
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
   act = pol->action[col];
   if (PREDICT_TRUE (act == SSE2_QOS_ACTION_MARK_AND_TRANSMIT))
     vnet_policer_mark (b, pol->mark_dscp[col]);

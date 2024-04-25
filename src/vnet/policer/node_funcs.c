@@ -11,6 +11,15 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ *
+ *  Copyright (C) 2024 flexiWAN Ltd.
+ *  List of fixes and changes made for FlexiWAN
+ *  (denoted by FLEXIWAN_FIX and FLEXIWAN_FEATURE flags):
+ *   - policer_enhancements_for_qos: Feature to attach policer as a node to
+ *   interface input. Make API changes to modify an existing policer
+ *   configuration. Make required changes to make it usable as a
+ *   priority aware policer from within the classifier-acls plugin
  */
 
 #include <stdint.h>
@@ -33,6 +42,9 @@ typedef struct
   u32 next_index;
   u32 sw_if_index;
   u32 policer_index;
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+  u8 policer_action;
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
 } vnet_policer_trace_t;
 
 /* packet trace format function */
@@ -43,8 +55,14 @@ format_policer_trace (u8 * s, va_list * args)
   CLIB_UNUSED (vlib_node_t * node) = va_arg (*args, vlib_node_t *);
   vnet_policer_trace_t *t = va_arg (*args, vnet_policer_trace_t *);
 
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+  s = format (s, "VNET_POLICER:act %u sw_if_index %d policer_index %d next %d",
+              t->policer_action, t->sw_if_index, t->policer_index,
+              t->next_index);
+#else /* Flexiwan feature - policer_enhancements_for_qos */
   s = format (s, "VNET_POLICER: sw_if_index %d policer_index %d next %d",
 	      t->sw_if_index, t->policer_index, t->next_index);
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
   return s;
 }
 
@@ -150,6 +168,14 @@ vnet_policer_inline (vlib_main_t * vm,
 		pm->policer_index_by_sw_if_index[sw_if_index1];
 	    }
 
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+          if (which == VNET_IP4_POLICER_INDEX_BY_SW_IF_INDEX)
+	    {
+	      pi0 = pm->ip4_policer_index_by_sw_if_index[sw_if_index0];
+	      pi1 = pm->ip4_policer_index_by_sw_if_index[sw_if_index1];
+	    }
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
+
 	  act0 = vnet_policer_police (vm, b0, pi0, time_in_policer_periods,
 				      POLICE_CONFORM /* no chaining */ );
 
@@ -176,6 +202,20 @@ vnet_policer_inline (vlib_main_t * vm,
 	      transmitted++;
 	    }
 
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+          if (which == VNET_IP4_POLICER_INDEX_BY_SW_IF_INDEX)
+            {
+              if (PREDICT_FALSE (act0 == SSE2_QOS_ACTION_DROP))	/*drop action*/
+                next0 = VNET_IP4_POLICER_NEXT_DROP;
+              else
+                vnet_feature_next (&next0, b0);
+
+              if (PREDICT_FALSE (act1 == SSE2_QOS_ACTION_DROP))	/*drop action*/
+                next1 = VNET_IP4_POLICER_NEXT_DROP;
+              else
+                vnet_feature_next (&next1, b1);
+            }
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
 
 	  if (PREDICT_FALSE ((node->flags & VLIB_NODE_FLAG_TRACE)))
 	    {
@@ -185,6 +225,9 @@ vnet_policer_inline (vlib_main_t * vm,
 		    vlib_add_trace (vm, node, b0, sizeof (*t));
 		  t->sw_if_index = sw_if_index0;
 		  t->next_index = next0;
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+                  t->policer_action = act0;
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
 		}
 	      if (b1->flags & VLIB_BUFFER_IS_TRACED)
 		{
@@ -192,6 +235,9 @@ vnet_policer_inline (vlib_main_t * vm,
 		    vlib_add_trace (vm, node, b1, sizeof (*t));
 		  t->sw_if_index = sw_if_index1;
 		  t->next_index = next1;
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+                  t->policer_action = act1;
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
 		}
 	    }
 
@@ -235,6 +281,13 @@ vnet_policer_inline (vlib_main_t * vm,
 		pm->policer_index_by_sw_if_index[sw_if_index0];
 	    }
 
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+          if (which == VNET_IP4_POLICER_INDEX_BY_SW_IF_INDEX)
+            {
+              pi0 = pm->ip4_policer_index_by_sw_if_index[sw_if_index0];
+            }
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
+
 	  act0 = vnet_policer_police (vm, b0, pi0, time_in_policer_periods,
 				      POLICE_CONFORM /* no chaining */ );
 
@@ -247,6 +300,15 @@ vnet_policer_inline (vlib_main_t * vm,
 	    {
 	      transmitted++;
 	    }
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+          if (which == VNET_IP4_POLICER_INDEX_BY_SW_IF_INDEX)
+            {
+              if (PREDICT_FALSE (act0 == SSE2_QOS_ACTION_DROP))	/* drop action */
+                next0 = VNET_IP4_POLICER_NEXT_DROP;
+              else
+                vnet_feature_next (&next0, b0);
+            }
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
 
 	  if (PREDICT_FALSE ((node->flags & VLIB_NODE_FLAG_TRACE)
 			     && (b0->flags & VLIB_BUFFER_IS_TRACED)))
@@ -256,6 +318,9 @@ vnet_policer_inline (vlib_main_t * vm,
 	      t->sw_if_index = sw_if_index0;
 	      t->next_index = next0;
 	      t->policer_index = pi0;
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+              t->policer_action = act0;
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
 	    }
 
 	  /* verify speculative enqueue, maybe switch current next frame */
@@ -869,6 +934,57 @@ policer_classify_init (vlib_main_t * vm)
 VLIB_INIT_FUNCTION (policer_classify_init);
 #endif /* CLIB_MARCH_VARIANT */
 
+
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+
+/* *INDENT-OFF* */
+VLIB_REGISTER_NODE (ip4_policer) = {
+  .name = "ip4-policer",
+  .vector_size = sizeof (u32),
+  .format_trace = format_policer_trace,
+  .type = VLIB_NODE_TYPE_INTERNAL,
+  .n_errors = ARRAY_LEN(vnet_policer_error_strings),
+  .error_strings = vnet_policer_error_strings,
+  .n_next_nodes = VNET_IP4_POLICER_N_NEXT,
+  .next_nodes = {
+    [VNET_IP4_POLICER_NEXT_DROP] = "error-drop",
+  },
+};
+
+static clib_error_t *
+ip4_policer_sw_interface_add_del (vnet_main_t * vnm, u32 sw_if_index,
+                                  u32 is_add)
+{
+  vnet_policer_main_t *pm = &vnet_policer_main;
+  if (!is_add)
+    {
+      if ((vec_len (pm->ip4_policer_index_by_sw_if_index) > sw_if_index) &&
+          (pm->ip4_policer_index_by_sw_if_index[sw_if_index] != ~0))
+        pm->ip4_policer_index_by_sw_if_index[sw_if_index] = ~0;
+    }
+
+  return 0;
+}
+
+VNET_SW_INTERFACE_ADD_DEL_FUNCTION (ip4_policer_sw_interface_add_del);
+
+VNET_FEATURE_INIT (ip4_policer, static) =
+{
+  .arc_name = "ip4-unicast",
+  .node_name = "ip4-policer",
+  .runs_before = VNET_FEATURES ("acl-plugin-in-ip4-fa"), 
+};
+
+/* *INDENT-ON* */
+
+VLIB_NODE_FN (ip4_policer) (vlib_main_t * vm, vlib_node_runtime_t * node,
+                            vlib_frame_t * frame)
+{
+  return vnet_policer_inline (vm, node, frame,
+			      VNET_IP4_POLICER_INDEX_BY_SW_IF_INDEX);
+}
+
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
 /*
  * fd.io coding-style-patch-verification: ON
  *

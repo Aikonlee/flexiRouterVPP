@@ -11,8 +11,19 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Copyright (C) 2024 flexiWAN Ltd.
+ *  List of fixes and changes made for FlexiWAN
+ *  (denoted by FLEXIWAN_FIX and FLEXIWAN_FEATURE flags):
+ *   - policer_enhancements_for_qos: Feature to attach policer as a node to
+ *   interface input. Make API changes to modify an existing policer
+ *   configuration. Make required changes to make it usable as a
+ *   priority aware policer from within the classifier-acls plugin
+ *
  */
 #include <stdint.h>
+#include <vnet/vnet.h>
+#include <vnet/plugin/plugin.h>
 #include <vnet/policer/policer.h>
 #include <vnet/classify/vnet_classify.h>
 
@@ -52,6 +63,10 @@ policer_add_del (vlib_main_t * vm,
 	  vec_free (name);
 	  return clib_error_return (0, "No such policer");
 	}
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+      policer = pool_elt_at_index (pm->policers, p[0]);
+      clib_spinlock_free (&policer->lockp);
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
       pool_put_index (pm->policers, p[0]);
       hash_unset_mem (pm->policer_index_by_name, name);
 
@@ -84,6 +99,9 @@ policer_add_del (vlib_main_t * vm,
       hash_set_mem (pm->policer_config_by_name, name, cp - pm->configs);
       pool_get_aligned (pm->policers, policer, CLIB_CACHE_LINE_BYTES);
       policer[0] = pp[0];
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+      clib_spinlock_init (&policer->lockp);
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
       pi = policer - pm->policers;
       hash_set_mem (pm->policer_index_by_name, name, pi);
       *policer_index = pi;
@@ -96,6 +114,114 @@ policer_add_del (vlib_main_t * vm,
 
   return 0;
 }
+
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+/*
+ * Function to modify the configuration of an existing policer
+ */
+int
+policer_modify_rate (vlib_main_t * vm, u8 * name,
+		     sse2_qos_pol_cfg_params_st * cfg)
+{
+  vnet_policer_main_t *pm = &vnet_policer_main;
+  policer_read_response_type_st test_policer;
+  sse2_qos_pol_cfg_params_st *existing_cfg;
+  policer_read_response_type_st *template;
+  policer_read_response_type_st *policer;
+  uword *p;
+  int rv;
+  p = hash_get_mem (pm->policer_config_by_name, name);
+  if (p == 0)
+    {
+      rv = VNET_API_ERROR_NO_SUCH_ENTRY;
+      goto end_return;
+    }
+
+  existing_cfg = pool_elt_at_index (pm->configs, p[0]);
+  clib_memcpy (existing_cfg, cfg, sizeof (*cfg));
+
+  /* Vet the configuration before adding it to the table */
+  rv = sse2_pol_logical_2_physical (cfg, &test_policer);
+  if (rv)
+    {
+       rv = VNET_API_ERROR_INVALID_VALUE;
+       goto end_return;
+    }
+
+  template = pool_elt_at_index (pm->policer_templates, p[0]);
+  p = hash_get_mem (pm->policer_index_by_name, name);
+  if (p == 0)
+    {
+       rv = VNET_API_ERROR_INVALID_VALUE;
+      goto end_return;
+    }
+  policer = pool_elt_at_index (pm->policers, p[0]);
+
+  clib_memcpy (template, &test_policer, sizeof (*template));
+  clib_spinlock_free (&policer->lockp);
+  policer[0] = template[0];
+  clib_spinlock_init (&policer->lockp);
+
+end_return:
+  return rv;
+}
+
+/*
+ * Function to lookup policer context using its name
+ */
+int
+get_policer_index_by_name (u8 * name)
+{
+  uword *p = hash_get_mem (vnet_policer_main.policer_index_by_name, name);
+
+  if (p == 0)
+    return -1;
+  return p[0];
+}
+
+/*
+ * Function to enable/disable ip4-policer to the given interface
+ */
+int
+ip4_policer_add_del (u32 sw_if_index, u8 *config_name, u8 is_add)
+{
+  vnet_policer_main_t *pm = &vnet_policer_main;
+  uword *p;
+  int rv = 0;
+
+  if (is_add)
+    {
+      p = hash_get_mem (pm->policer_index_by_name, config_name);
+      if (p == 0)
+        rv = VNET_API_ERROR_NO_SUCH_ENTRY;
+      else
+        {
+          rv = vnet_feature_enable_disable ("ip4-unicast", "ip4-policer",
+                                            sw_if_index, 1, 0, 0);
+          if (!rv)
+            {
+              vec_validate_init_empty (pm->ip4_policer_index_by_sw_if_index,
+                                       sw_if_index, ~0);
+              pm->ip4_policer_index_by_sw_if_index[sw_if_index] = p[0];
+            }
+        }
+    }
+  else
+    {
+      if ((vec_len (pm->ip4_policer_index_by_sw_if_index) > sw_if_index) &&
+          (pm->ip4_policer_index_by_sw_if_index[sw_if_index] != ~0))
+        {
+          rv = vnet_feature_enable_disable ("ip4-unicast", "ip4-policer",
+                                            sw_if_index, 0, 0, 0);
+          if (!rv)
+            pm->ip4_policer_index_by_sw_if_index[sw_if_index] = ~0;
+        }
+      else
+        rv = VNET_API_ERROR_NO_SUCH_ENTRY;
+    }
+  return rv;
+}
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
 
 u8 *
 format_policer_instance (u8 * s, va_list * va)

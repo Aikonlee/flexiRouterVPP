@@ -11,6 +11,15 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Copyright (C) 2024 flexiWAN Ltd.
+ *  List of fixes and changes made for FlexiWAN
+ *  (denoted by FLEXIWAN_FIX and FLEXIWAN_FEATURE flags):
+ *   - policer_enhancements_for_qos: Feature to attach policer as a node to
+ *   interface input. Make API changes to modify an existing policer
+ *   configuration. Make required changes to make it usable as a
+ *   priority aware policer from within the classifier-acls plugin
+ *
  */
 #ifndef __POLICE_H__
 #define __POLICE_H__
@@ -60,7 +69,21 @@ typedef enum
 typedef struct
 {
 
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature: policer_enhancements_for_qos */
+  /*
+   * Replacing the lock field with spinlock. VPP indicates (refer above
+   * comments in this file) to use a spin lock to protect this struct from
+   * concurrent access. Currently VPP does not use this lock field though it
+   * gives hints on how to use it in the comments.
+   */
+  clib_spinlock_t lockp;
+  u32 unused1;
+
+#else /* Flexiwan feature: policer_enhancements_for_qos */
+
   u32 lock;			// for exclusive access to the struct
+
+#endif /* Flexiwan feature: policer_enhancements_for_qos */
 
   u32 single_rate;		// 1 = single rate policer, 0 = two rate policer
   u32 color_aware;		// for hierarchical policing
@@ -82,7 +105,9 @@ typedef struct
   u32 extended_bucket;		// MOD
 
   u64 last_update_time;		// MOD
+#ifndef FLEXIWAN_FEATURE /* Flexiwan feature: policer_enhancements_for_qos */
   u64 pad64;
+#endif /* Flexiwan feature: policer_enhancements_for_qos */
 
 } policer_read_response_type_st;
 

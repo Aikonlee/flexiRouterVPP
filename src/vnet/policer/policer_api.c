@@ -15,6 +15,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *------------------------------------------------------------------
+ *
+ * Copyright (C) 2024 flexiWAN Ltd.
+ *  List of fixes and changes made for FlexiWAN
+ *  (denoted by FLEXIWAN_FIX and FLEXIWAN_FEATURE flags):
+ *   - policer_enhancements_for_qos: Feature to attach policer as a node to
+ *   interface input. Make API changes to modify an existing policer
+ *   configuration. Make required changes to make it usable as a
+ *   priority aware policer from within the classifier-acls plugin
+ *
  */
 
 #include <vnet/vnet.h>
@@ -42,9 +51,17 @@
 
 #include <vlibapi/api_helper_macros.h>
 
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+#define foreach_vpe_api_msg                             \
+_(POLICER_ADD_DEL, policer_add_del)                     \
+_(POLICER_MODIFY_RATE, policer_modify_rate)             \
+_(IP4_POLICER_ADD_DEL, ip4_policer_add_del)             \
+_(POLICER_DUMP, policer_dump)
+#else /* Flexiwan feature - policer_enhancements_for_qos */
 #define foreach_vpe_api_msg                             \
 _(POLICER_ADD_DEL, policer_add_del)                     \
 _(POLICER_DUMP, policer_dump)
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
 
 static void
 vl_api_policer_add_del_t_handler (vl_api_policer_add_del_t * mp)
@@ -95,6 +112,64 @@ vl_api_policer_add_del_t_handler (vl_api_policer_add_del_t * mp)
   }));
   /* *INDENT-ON* */
 }
+
+#ifdef FLEXIWAN_FEATURE /* Flexiwan feature - policer_enhancements_for_qos */
+static void
+vl_api_policer_modify_rate_t_handler (vl_api_policer_modify_rate_t * mp)
+{
+  vlib_main_t *vm = vlib_get_main ();
+  vl_api_policer_modify_rate_reply_t *rmp;
+  int rv = 0;
+  u8 *name = format (0, "%s", mp->name);
+  vec_terminate_c_string (name);
+
+  sse2_qos_pol_cfg_params_st cfg;
+  clib_memset (&cfg, 0, sizeof (cfg));
+  cfg.rfc = mp->type;
+  cfg.rnd_type = mp->round_type;
+  cfg.rate_type = mp->rate_type;
+  cfg.rb.kbps.cir_kbps = ntohl (mp->cir);
+  cfg.rb.kbps.eir_kbps = ntohl (mp->eir);
+  cfg.rb.kbps.cb_bytes = clib_net_to_host_u64 (mp->cb);
+  cfg.rb.kbps.eb_bytes = clib_net_to_host_u64 (mp->eb);
+  cfg.conform_action.action_type =
+    (sse2_qos_action_type_en) mp->conform_action.type;
+  cfg.conform_action.dscp = mp->conform_action.dscp;
+  cfg.exceed_action.action_type =
+    (sse2_qos_action_type_en) mp->exceed_action.type;
+  cfg.exceed_action.dscp = mp->exceed_action.dscp;
+  cfg.violate_action.action_type =
+    (sse2_qos_action_type_en) mp->violate_action.type;
+  cfg.violate_action.dscp = mp->violate_action.dscp;
+
+  cfg.color_aware = mp->color_aware;
+
+  rv = policer_modify_rate (vm, name, &cfg);
+
+  vec_free (name);
+  /* *INDENT-OFF* */
+  REPLY_MACRO(VL_API_POLICER_MODIFY_RATE_REPLY);
+  /* *INDENT-ON* */
+}
+
+static void
+vl_api_ip4_policer_add_del_t_handler (vl_api_ip4_policer_add_del_t * mp)
+{
+  vl_api_ip4_policer_add_del_reply_t *rmp;
+  int rv = 0;
+  u8 *name = format (0, "%s", mp->name);
+  vec_terminate_c_string (name);
+
+  rv = ip4_policer_add_del (clib_net_to_host_u32 (mp->sw_if_index),
+                            name, mp->is_add);
+
+  vec_free (name);
+  /* *INDENT-OFF* */
+  REPLY_MACRO(VL_API_IP4_POLICER_ADD_DEL_REPLY);
+  /* *INDENT-ON* */
+
+}
+#endif /* Flexiwan feature - policer_enhancements_for_qos */
 
 static void
 send_policer_details (u8 * name,

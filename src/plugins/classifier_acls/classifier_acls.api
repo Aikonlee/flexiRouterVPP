@@ -44,6 +44,11 @@ autoreply define classifier_acls_enable_disable {
     @param is_add - Add/Delete the acl_list_id on the interface
     @param sw_if_index - the interface to alter the list of ACLs on
     @param acl_list_id - Unique id to represent a list of ACLs
+    @param enable_drop_check - Check to enable dropping of exceeding/violating
+    traffic
+    @param tcp_skip_port_count - Count of tcp skip ports configured
+    @param skip_port_count - Count of total skip ports configured
+    @param skip_port_list - Array of skip ports
 */
 
 autoreply define classifier_acls_set_interface
@@ -53,6 +58,27 @@ autoreply define classifier_acls_set_interface
   bool is_add;
   vl_api_interface_index_t sw_if_index;
   u32 acl_list_id;
+  bool enable_drop_check;
+  u16 tcp_skip_port_count;
+  u16 skip_port_count;
+  u16 skip_port_list[skip_port_count];
+};
+
+/** \brief Attach/Detach the policer on the interface
+    @param client_index - opaque cookie to identify the sender
+    @param context - sender context, to match reply w/ request
+    @param is_add - Flag to indicate attach/detach of the policer 
+    @param sw_if_index - the interface to which the policer is to be attached
+    @param name - Unique name representing the policer context
+*/
+
+autoreply define classifier_acls_set_interface_policer
+{
+  u32 client_index;
+  u32 context;
+  bool is_add;
+  vl_api_interface_index_t sw_if_index;
+  string name[64];
 };
 
 /** \brief Setup the ACLs that defines the classification rules
