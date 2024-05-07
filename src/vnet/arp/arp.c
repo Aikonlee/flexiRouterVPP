@@ -15,6 +15,30 @@
  * limitations under the License.
  */
 
+/*
+ *  Copyright (C) 2024 flexiWAN Ltd.
+ *  List of fixes and changes made for FlexiWAN (denoted by FLEXIWAN_FIX and FLEXIWAN_FEATURE flags):
+ *   - Virtual LAN feature:
+ *     permits learning from received ARP replies with zero destination IP,
+ *     if FIB entry with prefix used to reach sender of reply has ATTACHED flag.
+ *     We need it to suppress security checks for the Virtual LAN feature.
+ *     This feature enables VPP LAN NIC and Clients behind the VPP to have different sub-networks.
+ *     For example:
+ *      1. Clients on LAN have 172.100.1.0/24 addresses
+ *      2. VPP LAN interface has 10.10.10.10 address
+ *      3. VRRP on VPP has 172.100.1.254
+ *      4. static route of "172.100.1.0/24 dev <VPP LAN NIC>" without next hop is used
+ *         to reach clients downstream
+ *     Customer needs these feature to save IP addresses in VRRP setup:
+ *     both VRRP VR-s are connected directly and use internal network, let's say 10.10.10.0/31.
+ *     This network is exposed neither to LAN clients nor to WAN. Nobody is aware of it.
+ *     But, the client network, e.g. 172.100.1.0/24 works transparently and use single
+ *     virtual IP as a gateway, e.g. 172.100.1.254. This IP is the VRRP virtual IP.
+ *     So the cluster of VRRP VR-s consumes one IP of the 172.100.1.0/24 network.
+ *     Thus no need to "spend" IP from the 172.100.1.0/24 pool per each VR.
+ *
+ */
+
 #include <vnet/arp/arp.h>
 #include <vnet/arp/arp_packet.h>
 
@@ -549,6 +573,7 @@ arp_reply (vlib_main_t * vm, vlib_node_runtime_t * node, vlib_frame_t * frame)
 					  32);
 	  conn_sw_if_index0 = fib_entry_get_any_resolving_interface (dst_fei);
 
+	  dst_flags = FIB_ENTRY_FLAG_NONE;
 	  switch (arp_dst_fib_check (dst_fei, &dst_flags))
 	    {
 	    case ARP_DST_FIB_ADJ:
@@ -571,6 +596,16 @@ arp_reply (vlib_main_t * vm, vlib_node_runtime_t * node, vlib_frame_t * frame)
 	      /* destination is connected, continue to process */
 	      break;
 	    case ARP_DST_FIB_NONE:
+#ifdef FLEXIWAN_FEATURE  /*Virtual LAN feature*/
+        /* The FIB entry to reach sender of ARP reply is added by agent and is
+           provisioned with the FIB_ENTRY_FLAG_ATTACHED flag by VPPSB (see add_del_fib() function).
+           Zero destination IP in the ARP reply is enforced by FIB_ROUTE_PATH_ATTACHED
+           flag used by VPPSB for the path for this entry.
+        */
+	      if (arp0->ip4_over_ethernet[1].ip4.as_u32==0 &&
+            (FIB_ENTRY_FLAG_ATTACHED & src_flags))
+            break;
+#endif
 	      /* destination is not connected, stop here */
 	      error0 = ETHERNET_ARP_ERROR_l3_dst_address_not_local;
 	      goto next_feature;
@@ -604,7 +639,11 @@ arp_reply (vlib_main_t * vm, vlib_node_runtime_t * node, vlib_frame_t * frame)
 	  if (arp0->opcode ==
 	      clib_host_to_net_u16 (ETHERNET_ARP_OPCODE_reply))
 	    {
+#ifdef FLEXIWAN_FEATURE  /*Virtual LAN feature*/
+	      if (dst_is_local0 || (FIB_ENTRY_FLAG_ATTACHED & src_flags))
+#else
 	      if (dst_is_local0)
+#endif /*#ifdef FLEXIWAN_FEATURE*/
 		error0 =
 		  arp_learn (sw_if_index0, &arp0->ip4_over_ethernet[0]);
 	      else
