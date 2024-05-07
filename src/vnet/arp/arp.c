@@ -573,6 +573,7 @@ arp_reply (vlib_main_t * vm, vlib_node_runtime_t * node, vlib_frame_t * frame)
 					  32);
 	  conn_sw_if_index0 = fib_entry_get_any_resolving_interface (dst_fei);
 
+    dst_flags = FIB_ENTRY_FLAG_NONE;
 	  switch (arp_dst_fib_check (dst_fei, &dst_flags))
 	    {
 	    case ARP_DST_FIB_ADJ:
