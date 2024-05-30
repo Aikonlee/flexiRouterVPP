@@ -25,6 +25,13 @@
  *  ACLs are encoded with the value that points to one of the nat44-1to1
  *  actions. The feature checks for match in both in2out and out2in directions
  *  and applies NAT on a match.
+ *
+ *  - nat_interface_specific_address_selection : Feature to select NAT address
+ *  based on the output interface assigned to the packet. This ensures using
+ *  respective interface address for NAT (Provides multiwan-dia support).
+ *  The feature also has support to invalidate the NAT session on
+ *  NAT-interface change due to routing decision changes.
+ *
  */
  
 #include <vlib/vlib.h>
@@ -464,9 +471,12 @@ icmp_match_in2out_slow (snat_main_t * sm, vlib_node_runtime_t * node,
 			u32 thread_index, vlib_buffer_t * b0,
 			ip4_header_t * ip0, ip4_address_t * addr, u16 * port,
 			u32 * fib_index, nat_protocol_t * proto,
-#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1 */
+#ifdef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1,
+                           nat_interface_specific_address_selection */
 			ip4_address_t * pairing_addr, u8 * nat44_1to1,
-#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
+                        u8 is_output_feature,
+#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1,
+          nat_interface_specific_address_selection */
 			void *d, void *e, u8 * dont_translate)
 {
   snat_main_per_thread_data_t *tsm = &sm->per_thread_data[thread_index];
@@ -586,9 +596,12 @@ icmp_match_in2out_fast (snat_main_t * sm, vlib_node_runtime_t * node,
 			u32 thread_index, vlib_buffer_t * b0,
 			ip4_header_t * ip0, ip4_address_t * addr, u16 * port,
 			u32 * fib_index, nat_protocol_t * proto,
-#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1 */
+#ifdef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1,
+                           nat_interface_specific_address_selection */
 			ip4_address_t * pairing_addr, u8 * nat44_1to1,
-#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
+                        u8 is_output_feature,
+#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1,
+                           nat_interface_specific_address_selection */
 			void *d, void *e, u8 * dont_translate)
 {
   u32 sw_if_index0;
@@ -662,7 +675,14 @@ icmp_in2out (snat_main_t * sm,
 	     u32 sw_if_index0,
 	     u32 rx_fib_index0,
 	     vlib_node_runtime_t * node,
-	     u32 next0, u32 thread_index, void *d, void *e)
+	     u32 next0, u32 thread_index,
+
+#ifdef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
+             u8 is_output_feature,
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
+	     void *d, void *e)
 {
   vlib_main_t *vm = vlib_get_main ();
   ip4_address_t addr;
@@ -683,7 +703,8 @@ icmp_in2out (snat_main_t * sm,
 
   echo0 = (icmp_echo_header_t *) (icmp0 + 1);
 
-#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1 */
+#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1,
+                           nat_interface_specific_address_selection */
   /*
    * NAT44-1to1 feature can NAT both source and destionation.
    * Pass additional ip4 address pointer to get the result
@@ -692,12 +713,16 @@ icmp_in2out (snat_main_t * sm,
   u8 nat44_1to1 = 0;
   next0_tmp = sm->icmp_match_in2out_cb
     (sm, node, thread_index, b0, ip0, &addr, &port, &fib_index, &protocol,
-     &pairing_addr, &nat44_1to1, d, e, &dont_translate);
-#else /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
+     &pairing_addr, &nat44_1to1,
+     is_output_feature,
+     d, e, &dont_translate);
+#else /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1,
+         nat_interface_specific_address_selection */
   next0_tmp =
     sm->icmp_match_in2out_cb (sm, node, thread_index, b0, ip0, &addr, &port,
 			      &fib_index, &protocol, d, e, &dont_translate);
-#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
+#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1,
+          nat_interface_specific_address_selection */
   if (next0_tmp != ~0)
     next0 = next0_tmp;
   if (next0 == SNAT_IN2OUT_NEXT_DROP || dont_translate)
@@ -878,8 +903,16 @@ icmp_in2out_slow_path (snat_main_t * sm,
 {
   vlib_main_t *vm = vlib_get_main ();
 
+#ifdef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - Feature name:
+                           nat_interface_specific_address_selection */
+  next0 = icmp_in2out (sm, b0, ip0, icmp0, sw_if_index0, rx_fib_index0, node,
+		       next0, thread_index, 0, p_s0, 0);
+#else /* FLEXIWAN_FEATURE - Feature name:
+         nat_interface_specific_address_selection */
   next0 = icmp_in2out (sm, b0, ip0, icmp0, sw_if_index0, rx_fib_index0, node,
 		       next0, thread_index, p_s0, 0);
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
   snat_session_t *s0 = *p_s0;
   if (PREDICT_TRUE (next0 != SNAT_IN2OUT_NEXT_DROP && s0))
     {
@@ -1901,8 +1934,17 @@ VLIB_NODE_FN (snat_in2out_fast_node) (vlib_main_t * vm,
 
 	  if (PREDICT_FALSE (proto0 == NAT_PROTOCOL_ICMP))
 	    {
+
+#ifdef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - Feature name:
+                           nat_interface_specific_address_selection */
+	      next0 = icmp_in2out (sm, b0, ip0, icmp0, sw_if_index0,
+				   rx_fib_index0, node, next0, ~0, 0, 0, 0);
+#else /* FLEXIWAN_FEATURE - Feature name:
+         nat_interface_specific_address_selection */
 	      next0 = icmp_in2out (sm, b0, ip0, icmp0, sw_if_index0,
 				   rx_fib_index0, node, next0, ~0, 0, 0);
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
 	      goto trace0;
 	    }
 

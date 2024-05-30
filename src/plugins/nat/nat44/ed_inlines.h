@@ -303,7 +303,7 @@ nat44_ed_set_session_interface (snat_main_t * sm, snat_session_t * s,
       snat_address_t *ap;
       vec_foreach (ap, sm->addresses)
 	{
-	  if ((pkt_tx_sw_if_index == ap->tx_sw_if_index) &&
+	  if ((!nat44_ed_address_interface_match(ap, pkt_tx_sw_if_index)) &&
 	      (ip_addr_as_u32 == ap->addr.as_u32))
 	    {
 	      s->sw_if_index = pkt_tx_sw_if_index;
@@ -366,15 +366,13 @@ nat44_ed_recover_session (snat_session_t *s, u32 sw_if_index, u32 thread_index,
   i32 recover = 0, is_session_recovery = 0;
 
   if (sw_if_index != ~0)
-    {
-      is_session_recovery = nat44_interface_is_session_recovery (sw_if_index);
-    }
+    is_session_recovery = nat44_interface_address_is_session_recovery
+      (sw_if_index, &(addr->as_u32));
   if (is_session_recovery)
     {
       vec_foreach (ap, sm->addresses)
 	{
-	  if ((ap->addr.as_u32 == addr->as_u32) &&
-	      (ap->tx_sw_if_index == sw_if_index))
+	  if (!nat44_ed_address_interface_match(ap, addr->as_u32))
 	    {
 	      recover = 1;
 	      break;

@@ -762,8 +762,8 @@ snat_add_del_addr_to_fib (ip4_address_t * addr, u8 p_len, u32 sw_if_index,
 #ifdef FLEXIWAN_FEATURE
 /* Feature name: nat_interface_specific_address_selection */
 int
-snat_add_address (snat_main_t * sm, u32 tx_sw_if_index, ip4_address_t * addr,
-		  u32 vrf_id, u8 twice_nat)
+snat_add_address (snat_main_t * sm, u32 * sw_if_indexes, ip4_address_t * addr,
+		  u32 vrf_id, u8 twice_nat, u8 skip_auto_route_setup)
 #else
 int
 snat_add_address (snat_main_t * sm, ip4_address_t * addr, u32 vrf_id,
@@ -798,10 +798,16 @@ snat_add_address (snat_main_t * sm, ip4_address_t * addr, u32 vrf_id,
     vec_add2 (sm->addresses, ap, 1);
 
   ap->addr = *addr;
-#ifdef FLEXIWAN_FEATURE
-  /* Feature name: nat_interface_specific_address_selection */
-  ap->tx_sw_if_index = tx_sw_if_index;
-#endif
+#ifdef FLEXIWAN_FEATURE /* Feature name:
+                           nat_interface_specific_address_selection */
+  ap->sw_if_indexes = NULL;
+  if (sw_if_indexes)
+    {
+      for (u32 i = 0; i < vec_len(sw_if_indexes); i++)
+        vec_add1 (ap->sw_if_indexes, sw_if_indexes[i]);
+    }
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
   if (vrf_id != ~0)
     ap->fib_index =
       fib_table_find_or_create_and_lock (FIB_PROTOCOL_IP4, vrf_id,
@@ -821,6 +827,14 @@ snat_add_address (snat_main_t * sm, ip4_address_t * addr, u32 vrf_id,
 
   if (twice_nat)
     return 0;
+
+#ifdef FLEXIWAN_FEATURE /* Feature name:
+                           nat_interface_specific_address_selection */
+  ap->skip_auto_route_setup = skip_auto_route_setup;
+  if (skip_auto_route_setup)
+    return 0;
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
 
   /* Add external address to FIB */
   /* *INDENT-OFF* */
@@ -1934,17 +1948,22 @@ snat_del_address (snat_main_t * sm, ip4_address_t addr, u8 delete_sm,
   int i;
   snat_address_t *addresses =
     twice_nat ? sm->twice_nat_addresses : sm->addresses;
-#ifdef FLEXIWAN_FEATURE
-  /* Feature name: session_recovery_on_nat_addr_flap */
+#ifdef FLEXIWAN_FEATURE /* Feature name:
+                           nat_interface_specific_address_selection,
+                           session_recovery_on_nat_addr_flap */
   u8 is_session_recovery = 0;
 
   /* Check if the interface has session recovery feature turned on */
   if (sw_if_index != ~0)
     {
       /* sw_if_index shall be passed as != ~0 only from addr_delete callback */
-      is_session_recovery = nat44_interface_is_session_recovery (sw_if_index);
+      is_session_recovery =
+        nat44_interface_address_is_session_recovery (sw_if_index,
+                                                     &(addr.as_u32));
     }
-#endif
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection,
+          nat_interface_specific_address_selection */
 
   /* Find SNAT address */
   for (i = 0; i < vec_len (addresses); i++)
@@ -1952,8 +1971,7 @@ snat_del_address (snat_main_t * sm, ip4_address_t addr, u8 delete_sm,
 #ifdef FLEXIWAN_FEATURE
       /* Feature name: session_recovery_on_nat_addr_flap */
       if ((addresses[i].addr.as_u32 == addr.as_u32) &&
-	  ((!is_session_recovery) ||
-	   (addresses[i].tx_sw_if_index == sw_if_index)))
+	  (!is_session_recovery))
 #else /* FLEXIWAN_FEATURE */
       if (addresses[i].addr.as_u32 == addr.as_u32)
 #endif
@@ -1967,6 +1985,11 @@ snat_del_address (snat_main_t * sm, ip4_address_t addr, u8 delete_sm,
       nat_log_err ("no such address");
       return VNET_API_ERROR_NO_SUCH_ENTRY;
     }
+#ifdef FLEXIWAN_FEATURE /* Feature name:
+                           nat_interface_specific_address_selection */
+  u8 skip_auto_route_setup = a->skip_auto_route_setup;
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
 
   if (delete_sm)
     {
@@ -2071,7 +2094,21 @@ snat_del_address (snat_main_t * sm, ip4_address_t addr, u8 delete_sm,
       return 0;
     }
   else
-    vec_del1 (sm->addresses, i);
+    {
+#ifdef FLEXIWAN_FEATURE /* Feature name:
+                           nat_interface_specific_address_selection */
+      vec_free (sm->addresses[i].sw_if_indexes);
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
+      vec_del1 (sm->addresses, i);
+    }
+
+#ifdef FLEXIWAN_FEATURE /* Feature name:
+                           nat_interface_specific_address_selection */
+  if (skip_auto_route_setup)
+    return 0;
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
 
   /* Delete external address from FIB */
   /* *INDENT-OFF* */
@@ -5028,12 +5065,18 @@ match:
 	if (addresses[j].addr.as_u32 == address->as_u32)
 	  return;
 
-#ifdef FLEXIWAN_FEATURE
-      /* Feature name: nat_interface_specific_address_selection */
-      (void) snat_add_address (sm, sw_if_index, address, ~0, twice_nat);
-#else
+#ifdef FLEXIWAN_FEATURE /* Feature name:
+                           nat_interface_specific_address_selection */
+      u32 * sw_if_indexes = NULL;
+      vec_alloc (sw_if_indexes, 1);
+      vec_add1 (sw_if_indexes, sw_if_index);
+      (void) snat_add_address (sm, sw_if_indexes, address, ~0, twice_nat, 0);
+      vec_free (sw_if_indexes);
+#else /* FLEXIWAN_FEATURE - Feature name:
+         nat_interface_specific_address_selection */
       (void) snat_add_address (sm, address, ~0, twice_nat);
-#endif
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
       /* Scan static map resolution vector */
       for (j = 0; j < vec_len (sm->to_resolve); j++)
 	{
@@ -5163,19 +5206,30 @@ snat_add_interface_address (snat_main_t * sm, u32 sw_if_index, int is_del,
 
 #ifdef FLEXIWAN_FEATURE
   /* Feature name: session_recovery_on_nat_addr_flap */
+  /* Feature name: nat_interface_specific_address_selection */
   /* Assign session_recovery value on the interface */
   vec_validate_init_empty (sm->auto_add_sw_if_indices_session_recovery,
 		  sw_if_index, 0);
-  sm->auto_add_sw_if_indices_session_recovery[sw_if_index] =
-    is_session_recovery;
-#endif
 
+  if (first_int_addr)
+    {
+      sm->auto_add_sw_if_indices_session_recovery[sw_if_index] =
+        first_int_addr[0].as_u32;
+      if (!twice_nat)
+      {
+        u32 * sw_if_indexes = NULL;
+        vec_alloc (sw_if_indexes, 1);
+        vec_add1 (sw_if_indexes, sw_if_index);
+        (void) snat_add_address (sm, sw_if_indexes, first_int_addr, ~0,
+                                 twice_nat, 0);
+        vec_free (sw_if_indexes);
+      }
+      else
+        (void) snat_add_address (sm, NULL, first_int_addr, ~0, twice_nat, 0);
+    }
+#else
   /* If the address is already bound - or static - add it now */
   if (first_int_addr)
-#ifdef FLEXIWAN_FEATURE
-    /* Feature name: nat_interface_specific_address_selection */
-    (void) snat_add_address (sm, sw_if_index, first_int_addr, ~0, twice_nat);
-#else
     (void) snat_add_address (sm, first_int_addr, ~0, twice_nat);
 #endif
 

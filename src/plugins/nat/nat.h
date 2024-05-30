@@ -389,9 +389,12 @@ typedef struct
 {
   ip4_address_t addr;
   u32 fib_index;
-#ifdef FLEXIWAN
-  u32 tx_sw_if_index;
-#endif
+#ifdef FLEXIWAN_FEATURE /* Feature name:
+                           nat_interface_specific_address_selection */
+  u32 *sw_if_indexes;
+  u8 skip_auto_route_setup;
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
 /* *INDENT-OFF* */
 #ifdef FLEXIWAN_FIX //snat_port_refcount_fix
 #define _(N, i, n, s) \
@@ -571,6 +574,26 @@ typedef u32 (snat_icmp_match_function_t) (struct snat_main_s * sm,
 					  void *d, void *e,
 					  u8 * dont_translate);
 
+#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1,
+                           nat_interface_specific_address_selection */
+/* ICMP session match function */
+typedef u32 (snat_icmp_match_i2o_func_t) (struct snat_main_s * sm,
+					  vlib_node_runtime_t * node,
+					  u32 thread_index,
+					  vlib_buffer_t * b0,
+					  ip4_header_t * ip0,
+					  ip4_address_t * addr,
+					  u16 * port,
+					  u32 * fib_index,
+					  nat_protocol_t * proto,
+					  ip4_address_t * pairing_addr,
+					  u8 * nat44_1to1,
+                                          u8 is_output_feature,
+					  void *d, void *e,
+					  u8 * dont_translate);
+#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1
+          nat_interface_specific_address_selection */
+
 /* Return worker thread index for given packet */
 typedef u32 (snat_get_worker_in2out_function_t) (ip4_header_t * ip,
 						 u32 rx_fib_index,
@@ -613,7 +636,14 @@ typedef struct
 typedef struct snat_main_s
 {
   /* ICMP session match functions */
+#ifdef FLEXIWAN_FEATURE /* Feature name:
+                           nat_interface_specific_address_selection */
+  snat_icmp_match_i2o_func_t *icmp_match_in2out_cb;
+#else /* FLEXIWAN_FEATURE - Feature name:
+         nat_interface_specific_address_selection */
   snat_icmp_match_function_t *icmp_match_in2out_cb;
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
   snat_icmp_match_function_t *icmp_match_out2in_cb;
 
   /* Thread settings */
@@ -682,7 +712,11 @@ typedef struct snat_main_s
   u32 *auto_add_sw_if_indices_twice_nat;
 #ifdef FLEXIWAN_FEATURE
   /* Feature name: session_recovery_on_nat_addr_flap */
-  /* Vector indexed by sw_if_index: 0/1 indicates session_recovery is off/on */
+  /*
+   * Vector of addresses that has session recovery on.
+   * Vector is indexed by sw_if_index: non zero address indicates
+   * session_recovery is on
+   */
   u32 *auto_add_sw_if_indices_session_recovery;
 #endif
 
@@ -1011,17 +1045,40 @@ unformat_function_t unformat_nat_protocol;
 
 #ifdef FLEXIWAN_FEATURE
 /* Feature name: session_recovery_on_nat_addr_flap */
-/** \brief Check if sw_if_index has session recovery set
+/** \brief Check if the given sw_if_index has session recovery set
     @param sw_if_index
-    @return 1 if interface has session recovery set
+    @param addr_as_u32 - Additional match parameter that represents NAT addr
+    @return > 0 if interface has session recovery set
 */
 always_inline bool
-nat44_interface_is_session_recovery (u32 sw_if_index)
+nat44_interface_address_is_session_recovery
+  (u32 sw_if_index, u32 * addr_as_u32)
 {
   snat_main_t *sm = &snat_main;
-  vec_validate_init_empty (sm->auto_add_sw_if_indices_session_recovery,
-                           sw_if_index, 0);
-  return sm->auto_add_sw_if_indices_session_recovery[sw_if_index];
+  if (vec_len (sm->auto_add_sw_if_indices_session_recovery) > sw_if_index)
+    {
+      if (addr_as_u32)
+        return (sm->auto_add_sw_if_indices_session_recovery[sw_if_index] ==
+                *addr_as_u32);
+      else
+        return sm->auto_add_sw_if_indices_session_recovery[sw_if_index];
+    }
+  return 0;
+}
+
+/** \brief Check if the given NAT address is enabled on this interface
+ * represented by the sw_if_index
+    @param nat_addr - NAT address context
+    @param sw_if_index
+    @return 0 if the address is enabled on this interface 
+*/
+always_inline i32
+nat44_ed_address_interface_match(snat_address_t * nat_addr, u32 sw_if_index)
+{
+  for (u32 i = 0; i < vec_len (nat_addr->sw_if_indexes); i++)
+    if (nat_addr->sw_if_indexes[i] == sw_if_index)
+      return 0;
+  return -1;
 }
 #endif
 
@@ -1231,9 +1288,12 @@ u32 icmp_match_in2out_fast (snat_main_t * sm, vlib_node_runtime_t * node,
 			    ip4_header_t * ip0, ip4_address_t * addr,
 			    u16 * port, u32 * fib_index,
 			    nat_protocol_t * proto,
-#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1 */
+#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1,
+                           nat_interface_specific_address_selection */
 			    ip4_address_t * pairing_addr, u8 * nat44_1to1,
-#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
+                            u8 is_output_feature,
+#endif /* Feature name: policy_nat44_1to1,
+          nat_interface_specific_address_selection */
 			    void *d, void *e,
 			    u8 * dont_translate);
 u32 icmp_match_in2out_slow (snat_main_t * sm, vlib_node_runtime_t * node,
@@ -1241,9 +1301,12 @@ u32 icmp_match_in2out_slow (snat_main_t * sm, vlib_node_runtime_t * node,
 			    ip4_header_t * ip0, ip4_address_t * addr,
 			    u16 * port, u32 * fib_index,
 			    nat_protocol_t * proto,
-#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1 */
+#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1,
+                           nat_interface_specific_address_selection */
 			    ip4_address_t * pairing_addr, u8 * nat44_1to1,
-#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
+                            u8 is_output_feature,
+#endif /* Feature name: policy_nat44_1to1,
+          nat_interface_specific_address_selection */
 			    void *d, void *e,
 			    u8 * dont_translate);
 u32 icmp_match_out2in_fast (snat_main_t * sm, vlib_node_runtime_t * node,
@@ -1280,14 +1343,22 @@ u32 icmp_match_in2out_ed (snat_main_t * sm, vlib_node_runtime_t * node,
 			  u32 thread_index, vlib_buffer_t * b0,
 			  ip4_header_t * ip0, ip4_address_t * addr,
 			  u16 * port, u32 * fib_index, nat_protocol_t * proto,
-#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1 */
+#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1,
+                           nat_interface_specific_address_selection */
 			  ip4_address_t * pairing_addr, u8 * nat44_1to1,
-#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
+                          u8 is_output_feature,
+#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1,
+          nat_interface_specific_address_selection */
 			  void *d, void *e, u8 * dont_translate);
 
 u32 icmp_in2out (snat_main_t * sm, vlib_buffer_t * b0, ip4_header_t * ip0,
 		 icmp46_header_t * icmp0, u32 sw_if_index0, u32 rx_fib_index0,
 		 vlib_node_runtime_t * node, u32 next0, u32 thread_index,
+#ifdef FLEXIWAN_FEATURE /* Feature name:
+                           nat_interface_specific_address_selection */
+                 u8 is_output_feature,
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
 		 void *d, void *e);
 
 u32 icmp_out2in (snat_main_t * sm, vlib_buffer_t * b0, ip4_header_t * ip0,
@@ -1342,14 +1413,16 @@ int nat44_plugin_disable ();
  *
  * @param sm		  snat global configuration data
  * @param addr		  IPv4 address
- * @param tx_sw_if_index  Index of the TX interface in the in2out direction
+ * @param sw_if_indexes   Indexes of the interface in the in2out direction
  * @param vrf_id	  VRF id of tenant, ~0 means independent of VRF
  * @param twice_nat	  1 if twice NAT address
+ * @param skip_auto_route_setup   1 to avoid setting up route for the NAT addr 
  *
  * @return 0 on success, non-zero value otherwise
  */
-int snat_add_address (snat_main_t * sm, u32 tx_sw_if_index,
-		      ip4_address_t * addr, u32 vrf_id, u8 twice_nat);
+int snat_add_address (snat_main_t * sm, u32 * sw_if_indexes,
+		      ip4_address_t * addr, u32 vrf_id, u8 twice_nat,
+                      u8 skip_auto_route_setup);
 
 /**
  * @brief Delete external address from NAT44 pool

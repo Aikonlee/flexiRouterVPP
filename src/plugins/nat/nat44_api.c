@@ -602,6 +602,12 @@ static void
   int i, count;
   int rv = 0;
   u32 *tmp;
+#ifdef FLEXIWAN_FEATURE /* Feature name:
+                           nat_interface_specific_address_selection */
+  u32 * sw_if_indexes = NULL;
+  u32 sw_if_index_count = 0;
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
 
   if (sm->static_mapping_only)
     {
@@ -620,7 +626,18 @@ static void
   count = (end_host_order - start_host_order) + 1;
 
   vrf_id = clib_host_to_net_u32 (mp->vrf_id);
-
+#ifdef FLEXIWAN_FEATURE /* Feature name:
+                           nat_interface_specific_address_selection */
+  if (is_add && !twice_nat)
+    {
+      sw_if_index_count = clib_host_to_net_u32 (mp->sw_if_index_count);
+      vec_alloc (sw_if_indexes, sw_if_index_count);
+      for (i32 i = 0; i < sw_if_index_count; i++)
+        vec_add1 (sw_if_indexes,
+                  clib_host_to_net_u32 (mp->sw_if_index_array[i]));
+    }
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
   if (count > 1024)
     nat_log_info ("%U - %U, %d addresses...",
 		  format_ip4_address, mp->first_ip_address,
@@ -641,9 +658,10 @@ static void
        * and not in address range mode
        */
       if (is_add)
-	rv = snat_add_address (sm, ~0, &this_addr, vrf_id, twice_nat);
+	rv = snat_add_address (sm, sw_if_indexes, &this_addr, vrf_id,
+                               twice_nat, mp->skip_auto_route_setup);
       else
-	rv = snat_del_address (sm, ~0, this_addr, 0, twice_nat);
+        rv = snat_del_address (sm, ~0, this_addr, 0, twice_nat);
 #else
       if (is_add)
 	rv = snat_add_address (sm, &this_addr, vrf_id, twice_nat);
@@ -661,6 +679,7 @@ static void
     }
 
 send_reply:
+  vec_free (sw_if_indexes);
   REPLY_MACRO (VL_API_NAT44_ADD_DEL_ADDRESS_RANGE_REPLY);
 }
 
