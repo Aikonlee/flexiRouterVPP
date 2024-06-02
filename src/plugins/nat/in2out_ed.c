@@ -219,12 +219,26 @@ icmp_in2out_ed_slow_path (snat_main_t * sm, vlib_buffer_t * b0,
 			  ip4_header_t * ip0, icmp46_header_t * icmp0,
 			  u32 sw_if_index0, u32 rx_fib_index0,
 			  vlib_node_runtime_t * node, u32 next0, f64 now,
-			  u32 thread_index, snat_session_t ** p_s0)
+			  u32 thread_index,
+#ifdef FLEXIWAN_FEATURE
+/* Feature name: nat_interface_specific_address_selection */
+                          u8 is_output_feature,
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
+                          snat_session_t ** p_s0)
 {
   vlib_main_t *vm = vlib_get_main ();
 
+#ifdef FLEXIWAN_FEATURE
+/* Feature name: nat_interface_specific_address_selection */
+  next0 = icmp_in2out (sm, b0, ip0, icmp0, sw_if_index0, rx_fib_index0, node,
+		       next0, thread_index, is_output_feature, p_s0, 0);
+#else /* FLEXIWAN_FEATURE - Feature name:
+         nat_interface_specific_address_selection */
   next0 = icmp_in2out (sm, b0, ip0, icmp0, sw_if_index0, rx_fib_index0, node,
 		       next0, thread_index, p_s0, 0);
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
   snat_session_t *s0 = *p_s0;
   if (PREDICT_TRUE (next0 != NAT_NEXT_DROP && s0))
     {
@@ -264,9 +278,9 @@ nat_ed_alloc_addr_and_port (snat_main_t * sm, u32 rx_fib_index,
 #ifdef FLEXIWAN_FEATURE
       /* Feature name: nat_interface_specific_address_selection */
       /* Prefer selecting address assigned to the out interface */
-      if ((sw_if_index != ~0) && (a->tx_sw_if_index != ~0) &&
-	  (a->tx_sw_if_index != sw_if_index))
-       continue;
+      if ((sw_if_index != ~0) &&
+          (nat44_ed_address_interface_match (a, sw_if_index)))
+        continue;
 #endif
       switch (nat_proto)
 	{
@@ -378,6 +392,11 @@ slow_path_ed (snat_main_t * sm,
 	      u16 l_port,
 	      u16 r_port,
 	      u8 proto,
+#ifdef FLEXIWAN_FEATURE
+/* Feature name: nat_interface_specific_address_selection */
+              u8 is_output_feature,
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
 	      u32 rx_fib_index,
 	      snat_session_t ** sessionp,
 	      vlib_node_runtime_t * node, u32 next, u32 thread_index, f64 now)
@@ -503,6 +522,16 @@ slow_path_ed (snat_main_t * sm,
 	  break;
 	}
 
+#ifdef FLEXIWAN_FEATURE
+/* Feature name: nat_interface_specific_address_selection */
+      u32 sw_if_index;
+      if (is_output_feature)
+        sw_if_index = vnet_buffer (b)->sw_if_index[VLIB_TX];
+      else
+        sw_if_index = vnet_buffer (b)->sw_if_index[VLIB_RX];
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
+
       /* Try to create dynamic translation */
       outside_port = l_port;	// suggest using local port to allocation function
       if (nat_ed_alloc_addr_and_port (sm, rx_fib_index, nat_proto,
@@ -511,7 +540,7 @@ slow_path_ed (snat_main_t * sm,
 				      tsm->snat_thread_index, s,
 #ifdef FLEXIWAN_FEATURE
 /* Feature name: nat_interface_specific_address_selection */
-				      vnet_buffer (b)->sw_if_index[VLIB_TX],
+                                      sw_if_index,
 #endif
 				      &outside_addr,
 				      &outside_port, &out2in_ed_kv))
@@ -526,7 +555,7 @@ slow_path_ed (snat_main_t * sm,
 #ifdef FLEXIWAN_FEATURE
       /* Feature name: nat_interface_specific_address_selection */
       nat44_ed_set_session_interface (sm, s,
-				      vnet_buffer (b)->sw_if_index[VLIB_TX],
+                                      sw_if_index,
 	                              outside_addr.as_u32);
 #endif
     }
@@ -677,6 +706,34 @@ nat44_ed_not_translate (snat_main_t * sm, vlib_node_runtime_t * node,
   if (sm->forwarding_enabled)
     return 1;
 
+#ifdef FLEXIWAN_FEATURE /* Feature name:
+                           nat_interface_specific_address_selection */
+  snat_interface_t *intf;
+  /* *INDENT-OFF* */
+  pool_foreach (intf, sm->interfaces)  {
+      /*
+       * Case of packet coming in at NAT-inside interface
+       * Check if the in interface has specific interface NAT address 
+       * assigned to it
+       */
+      if ((nat_interface_is_inside (intf)) &&
+          (sw_if_index == intf->sw_if_index))
+        {
+          snat_address_t *a = 0;
+          for (int i = 0; i < vec_len (sm->addresses); i++)
+            {
+              a = sm->addresses + i;
+              if (nat44_ed_address_interface_match (a, sw_if_index))
+                continue;
+              else
+                return 0;
+            }
+        }
+  }
+  /* *INDENT-ON* */
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
+
   return snat_not_translate_fast (sm, node, sw_if_index, ip, proto,
 				  rx_fib_index);
 }
@@ -789,6 +846,28 @@ nat44_ed_not_translate_output_feature (snat_main_t * sm, ip4_header_t * ip,
       if (nat44_ed_matches_1to1_action (ip->src_address, ip->dst_address))
         return 0;
 
+      /* ifdef FLEXIWAN_FEATURE - nat_interface_specific_address_selection */
+      /* Check if output_feature NAT is already applied */
+      snat_address_t *ap;
+      vec_foreach (ap, sm->addresses)
+        {
+          if (ap->addr.as_u32 == ip->src_address.as_u32)
+            for (u32 i = 0; i < vec_len (ap->sw_if_indexes); i++)
+              if (tx_sw_if_index == ap->sw_if_indexes[i])
+                return 1;
+        }
+
+      /* Check if existing session is from input interface NAT */
+      /* *INDENT-OFF* */
+      pool_foreach (i, sm->interfaces)
+        {
+          if ((nat_interface_is_inside (i)) &&
+              (rx_sw_if_index == i->sw_if_index))
+            return 0;
+        }
+      /* *INDENT-ON* */
+      /* #endif FLEXIWAN_FEATURE - nat_interface_specific_address_selection */
+
       /* hairpinning */
       /* *INDENT-OFF* */
       pool_foreach (i, sm->output_feature_interfaces)
@@ -832,9 +911,12 @@ icmp_match_in2out_ed (snat_main_t * sm, vlib_node_runtime_t * node,
 		      u32 thread_index, vlib_buffer_t * b,
 		      ip4_header_t * ip, ip4_address_t * addr,
 		      u16 * port, u32 * fib_index, nat_protocol_t * proto,
-#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1 */
+#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1,
+                           nat_interface_specific_address_selection */
 		      ip4_address_t * pairing_addr, u8 * nat44_1to1,
-#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
+                      u8 is_output_feature,
+#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1,
+          nat_interface_specific_address_selection */
 		      void *d, void *e, u8 * dont_translate)
 {
   u32 sw_if_index;
@@ -909,7 +991,13 @@ no_session:
 
       next =
 	slow_path_ed (sm, b, ip->src_address, ip->dst_address, l_port, r_port,
-		      ip->protocol, rx_fib_index, &s, node, next,
+		      ip->protocol,
+#ifdef FLEXIWAN_FEATURE /* Feature name:
+                           nat_interface_specific_address_selection */
+                      is_output_feature,
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
+                      rx_fib_index, &s, node, next,
 		      thread_index, vlib_time_now (vm));
 
       if (PREDICT_FALSE (next == NAT_NEXT_DROP))
@@ -1650,7 +1738,13 @@ nat44_ed_in2out_slow_path_node_fn_inline (vlib_main_t * vm,
 	  next[0] =
 	    icmp_in2out_ed_slow_path (sm, b0, ip0, icmp0, sw_if_index0,
 				      rx_fib_index0, node, next[0], now,
-				      thread_index, &s0);
+				      thread_index,
+#ifdef FLEXIWAN_FEATURE /* Feature name:
+                           nat_interface_specific_address_selection */
+                                      is_output_feature,
+#endif /* FLEXIWAN_FEATURE - Feature name:
+          nat_interface_specific_address_selection */
+                                      &s0);
 	  vlib_increment_simple_counter_dummy (&sm->counters.slowpath.
 					 in2out_ed.icmp, thread_index,
 					 sw_if_index0, 1);
@@ -1720,7 +1814,12 @@ nat44_ed_in2out_slow_path_node_fn_inline (vlib_main_t * vm,
 	    slow_path_ed (sm, b0, ip0->src_address, ip0->dst_address,
 			  vnet_buffer (b0)->ip.reass.l4_src_port,
 			  vnet_buffer (b0)->ip.reass.l4_dst_port,
-			  ip0->protocol, rx_fib_index0, &s0, node, next[0],
+			  ip0->protocol,
+#ifdef FLEXIWAN_FEATURE
+/* Feature name: nat_interface_specific_address_selection */
+                          is_output_feature,
+#endif
+                          rx_fib_index0, &s0, node, next[0],
 			  thread_index, now);
 
 	  if (PREDICT_FALSE (next[0] == NAT_NEXT_DROP))

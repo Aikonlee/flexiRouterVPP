@@ -21,6 +21,8 @@
  *  ACLs are encoded with the value that points to one of the nat44-1to1
  *  actions. The feature checks for match in both in2out and out2in directions
  *  and applies NAT on a match.
+ *  - nat_add_interface_specific_address : Support to add additional NAT
+ *  addresses that bind to specific interface
  */
 
 option version = "5.2.0";
@@ -624,16 +626,32 @@ autoreply define nat44_del_user {
   u32 fib_index;
 };
 
+/*
+   FLEXIWAN_FEATURE - nat_add_interface_specific_address
+   Changes in API - nat44_add_del_address_range
+   Add below parameters to specify the interfaces where the NAT address
+   can be used. Adds a flag to indicate if adding route for this NAT address
+   need to be skipped.
+   bool skip_auto_route_setup;
+   u32 sw_if_index_count;
+   vl_api_interface_index_t sw_if_index_array[sw_if_index_count];
+ */
+
 /** \brief Add/del NAT44 address range
     @param client_index - opaque cookie to identify the sender
     @param context - sender context, to match reply w/ request
+    @param sw_if_index - unique index of the interface
     @param first_ip_address - first IPv4 address
     @param last_ip_address - last IPv4 address
     @param vrf_id - VRF id of tenant, ~0 means independent of VRF
     @param is_add - true if add, false if delete
     @param flags - flag NAT_IS_TWICE_NAT if NAT address range for external hosts
-
+    @param skip_auto_route_setup - if True, route setup is skipped 
+    NAT address need to be skipped 
+    @param sw_if_index_count - Count of sw_if_indexes
+    @param sw_if_indexes - Array of sw_if_index
 */
+
 autoreply define nat44_add_del_address_range {
   u32 client_index;
   u32 context;
@@ -642,6 +660,9 @@ autoreply define nat44_add_del_address_range {
   u32 vrf_id;
   bool is_add;
   vl_api_nat_config_flags_t flags;
+  bool skip_auto_route_setup;
+  u32 sw_if_index_count;
+  vl_api_interface_index_t sw_if_index_array[sw_if_index_count];
 };
 
 /** \brief Dump NAT44 addresses

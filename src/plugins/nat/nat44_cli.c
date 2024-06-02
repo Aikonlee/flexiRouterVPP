@@ -704,7 +704,7 @@ add_address_command_fn (vlib_main_t * vm,
        * and not in address range mode
        */
       if (is_add)
-	rv = snat_add_address (sm, ~0, &this_addr, vrf_id, twice_nat);
+	rv = snat_add_address (sm, NULL, &this_addr, vrf_id, twice_nat, 0);
       else
 	rv = snat_del_address (sm, ~0, this_addr, 1, twice_nat);
 #else
@@ -958,6 +958,12 @@ nat44_show_addresses_command_fn (vlib_main_t * vm, unformat_input_t * input,
 	  foreach_nat_protocol
     #undef _
 	}
+      if (vec_len (ap->sw_if_indexes))
+        {
+          vlib_cli_output (vm, "  sw_if_indexes: ");
+          for (u32 i = 0; i < vec_len (ap->sw_if_indexes); i++)
+            vlib_cli_output (vm, "    %u", ap->sw_if_indexes[i]);
+        }
 #endif //FLEXIWAN_FIX
     }
   vlib_cli_output (vm, "NAT44 twice-nat pool addresses:");
@@ -1121,7 +1127,7 @@ nat44_show_interfaces_command_fn (vlib_main_t * vm, unformat_input_t * input,
                      (nat_interface_is_inside(i) &&
                       nat_interface_is_outside(i)) ? "in out" :
                      (nat_interface_is_inside(i) ? "in" : "out"),
-                     (nat44_interface_is_session_recovery(i->sw_if_index) ?
+                     (nat44_interface_address_is_session_recovery(i->sw_if_index, NULL) ?
 		     "session-recovery-on" : ""));
 #else
     vlib_cli_output (vm, " %U %s", format_vnet_sw_if_index_name, vnm,
@@ -1142,7 +1148,7 @@ nat44_show_interfaces_command_fn (vlib_main_t * vm, unformat_input_t * input,
                      (nat_interface_is_inside(i) &&
                       nat_interface_is_outside(i)) ? "in out" :
                      (nat_interface_is_inside(i) ? "in" : "out"),
-                     (nat44_interface_is_session_recovery(i->sw_if_index) ?
+                     (nat44_interface_address_is_session_recovery(i->sw_if_index, NULL) ?
 		     "session-recovery-on" : ""));
 #else
     vlib_cli_output (vm, " %U output-feature %s",
