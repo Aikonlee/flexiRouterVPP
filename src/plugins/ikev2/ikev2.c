@@ -1772,7 +1772,12 @@ ikev2_process_create_child_sa_req (vlib_main_t * vm,
       rekey->protocol_id = proposal->protocol_id;
       rekey->i_proposal =
 	ikev2_select_proposal (proposal, IKEV2_PROTOCOL_ESP);
+#ifdef FLEXIWAN_FIX
+      if (rekey->i_proposal)
+        rekey->i_proposal->spi = rekey->spi;
+#else
       rekey->i_proposal->spi = rekey->spi;
+#endif
       rekey->r_proposal = proposal;
       rekey->tsi = tsi;
       rekey->tsr = tsr;
@@ -1853,7 +1858,7 @@ ikev2_process_create_child_sa_req (vlib_main_t * vm,
 	  ikev2_process_create_child_sa_rekey (
 	       sa, rekey, proposal, tsi, tsr, nonce, nonce_len);
 #ifdef FLEXIWAN_FIX
-	  if (rekeying)
+	  if (rekeying && rekey->i_proposal)
 	    rekey->i_proposal->spi = n->spi;
 #endif /* FLEXIWAN_FIX */
   }
