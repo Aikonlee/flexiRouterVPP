@@ -176,6 +176,64 @@ acl_fill_5tuple_l4_and_pkt_data (acl_main_t * am, u32 sw_if_index0, vlib_buffer_
     }
   tmp_l4_flags |= is_input ? FA_SK_L4_FLAG_IS_INPUT : 0;
 
+#ifdef FLEXIWAN_FEATURE
+  /*
+  if (tmp_pkt.is_nonfirst_fragment)
+  {
+          clib_warning ("JD Frag: First: %u Sport: %u Dport: %u",
+                          vnet_buffer (b0)->ip.reass.is_non_first_fragment,
+                          vnet_buffer (b0)->ip.reass.l4_src_port,
+                          vnet_buffer (b0)->ip.reass.l4_dst_port);
+  }
+  */
+  if (vnet_buffer (b0)->ip.reass.is_non_first_fragment)
+    {
+      tmp_pkt.is_nonfirst_fragment = 0;
+      tmp_pkt.l4_valid = 1;
+      if (PREDICT_FALSE(icmp_protos_v4v6[is_ip6] == proto))
+	{
+	  ports[0] = vnet_buffer (b0)->ip.reass.icmp_type_or_tcp_flags;
+          /* ICMP needs special handling */
+          tmp_l4_flags |= FA_SK_L4_FLAG_IS_SLOWPATH;
+	}
+      else if (IP_PROTOCOL_TCP == proto)
+	{
+          ports[0] =
+            clib_net_to_host_u16 (vnet_buffer (b0)->ip.reass.l4_src_port);
+          ports[1] =
+            clib_net_to_host_u16 (vnet_buffer (b0)->ip.reass.l4_dst_port);
+	  tmp_pkt.tcp_flags =
+                  vnet_buffer (b0)->ip.reass.icmp_type_or_tcp_flags;
+	  tmp_pkt.tcp_flags_valid = 1;
+
+          clib_warning ("JD TCP Frag: Flags: %u Sport: %u Dport: %u",
+                          tmp_l4_flags,
+            clib_net_to_host_u16 (vnet_buffer (b0)->ip.reass.l4_src_port),
+            clib_net_to_host_u16 (vnet_buffer (b0)->ip.reass.l4_dst_port));
+	}
+      else if (IP_PROTOCOL_UDP == proto)
+	{
+          ports[0] =
+            clib_net_to_host_u16 (vnet_buffer (b0)->ip.reass.l4_src_port);
+          ports[1] =
+            clib_net_to_host_u16 (vnet_buffer (b0)->ip.reass.l4_dst_port);
+        }
+      else
+        {
+          tmp_l4_flags |= FA_SK_L4_FLAG_IS_SLOWPATH;
+
+          clib_warning ("JD unknown Frag:"); 
+        }
+        /*
+          clib_warning ("JD Frag: Flags: %u Sport: %u Dport: %u",
+                          tmp_l4_flags,
+            clib_net_to_host_u16 (vnet_buffer (b0)->ip.reass.l4_src_port),
+            clib_net_to_host_u16 (vnet_buffer (b0)->ip.reass.l4_dst_port));
+            */
+    }
+  else
+#endif
+
   if (PREDICT_TRUE (offset_within_packet (b0, l4_offset)))
     {
       tcp_header_t *tcph = vlib_buffer_get_current (b0) + l4_offset;

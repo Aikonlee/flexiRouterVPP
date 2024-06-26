@@ -196,7 +196,8 @@ classifier_acls_node_inline (vlib_main_t * vm,
           else
             misses++;
 
-          if (config->enable_drop_check)
+          if (!(vnet_buffer (b0)->ip.reass.is_non_first_fragment) &&
+              (config->enable_drop_check))
             {
               col = vnet_buffer2 (b0)->qos.policer_mark;
               switch (col)

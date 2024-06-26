@@ -87,6 +87,8 @@ classifier_acls_classify_packet (vlib_buffer_t *b, u32 sw_if_index, u8 is_ip6,
     }
   else
     {
+      vnet_buffer2 (b)->qos.service_class = 0;
+      vnet_buffer2 (b)->qos.importance = 0;
       return 0;
     }
 }
