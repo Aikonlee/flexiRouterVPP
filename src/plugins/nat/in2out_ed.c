@@ -713,12 +713,22 @@ nat44_ed_not_translate (snat_main_t * sm, vlib_node_runtime_t * node,
   pool_foreach (intf, sm->interfaces)  {
       /*
        * Case of packet coming in at NAT-inside interface
-       * Check if the in interface has specific interface NAT address 
+       *
+       * - skip NAT if the packet is destined to the the interface address and
+       *   for the NAT inside interface (LAN NAT) mode. This check is added to
+       *   enable reaching the interface address of an LAN-NAPT-interface
+       *
+       * - Check if the in interface has specific interface NAT address
        * assigned to it
        */
       if ((nat_interface_is_inside (intf)) &&
           (sw_if_index == intf->sw_if_index))
         {
+
+          if (is_interface_addr (sm, node, sw_if_index,
+                                 ip->dst_address.as_u32))
+            return 1;
+
           snat_address_t *a = 0;
           for (int i = 0; i < vec_len (sm->addresses); i++)
             {
