@@ -47,6 +47,10 @@
  *     reassembled packets, the packet is looped back into the ip input node.
  *     In such cases, the already de-NATed packet gets dropped in NAT due to
  *     lookup failure. The fix validates re_entry packets and prevents nat drop
+ *
+ *   - remove_ttl_check_in_nat: TTL check is to be made while forwarding the
+ *     packet, so the check for ttl==1 in NAT is not required. It causes issues
+ *     in establishing BGP connection with the next hop via the NAT interface
  */
 
 #include <vlib/vlib.h>
@@ -1051,6 +1055,7 @@ nat44_ed_out2in_fast_path_node_fn_inline (vlib_main_t * vm,
         }
 #endif /* FLEXIWAN_FIX - fix_nat_drop_for_re_entered_packets */
 
+#ifndef FLEXIWAN_FIX /* FLEXIWAN_FIX - remove_ttl_check_in_nat */
       if (PREDICT_FALSE (ip0->ttl == 1))
 	{
 	  vnet_buffer (b0)->sw_if_index[VLIB_TX] = (u32) ~ 0;
@@ -1060,6 +1065,7 @@ nat44_ed_out2in_fast_path_node_fn_inline (vlib_main_t * vm,
 	  next[0] = NAT_NEXT_ICMP_ERROR;
 	  goto trace0;
 	}
+#endif /* FLEXIWAN_FIX - remove_ttl_check_in_nat */
 
 #ifdef FLEXIWAN_FEATURE
       /* The VxLAN flexiEdge-to-flexiEdge tunnel traffic should not be NAT-ed,
@@ -1426,6 +1432,7 @@ nat44_ed_out2in_slow_path_node_fn_inline (vlib_main_t * vm,
       rx_fib_index0 =
 	fib_table_get_index_for_sw_if_index (FIB_PROTOCOL_IP4, sw_if_index0);
 
+#ifndef FLEXIWAN_FIX /* FLEXIWAN_FIX - remove_ttl_check_in_nat */
       if (PREDICT_FALSE (ip0->ttl == 1))
 	{
 	  vnet_buffer (b0)->sw_if_index[VLIB_TX] = (u32) ~ 0;
@@ -1435,6 +1442,7 @@ nat44_ed_out2in_slow_path_node_fn_inline (vlib_main_t * vm,
 	  next[0] = NAT_NEXT_ICMP_ERROR;
 	  goto trace0;
 	}
+#endif /* FLEXIWAN_FIX - remove_ttl_check_in_nat */
 
       udp0 = ip4_next_header (ip0);
       tcp0 = (tcp_header_t *) udp0;
