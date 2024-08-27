@@ -1128,7 +1128,32 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
     orig_path_list = fib_path_list_get(orig_path_list_index);
 #endif
 
+    vlib_log_debug(fib_path_list_logger,
+                   "orig_path_list: path-list:[%d] type: %u locks: %u flags: %d fpl_urpf: %d fpl_paths: %p (%d)" ,
+                   orig_path_list_index,
+                   orig_path_list->fpl_node.fn_type,
+                   orig_path_list->fpl_node.fn_locks,
+                   orig_path_list->fpl_flags,
+                   orig_path_list->fpl_urpf,
+                   orig_path_list->fpl_paths,
+                   vec_len(orig_path_list->fpl_paths)
+                   );
+
+    vlib_log_debug(fib_path_list_logger,
+                   "path_list: path-list:[%d] type: %u locks: %u flags: %d fpl_urpf: %d fpl_paths: %p (%d)" ,
+                   path_list_index,
+                   path_list->fpl_node.fn_type,
+                   path_list->fpl_node.fn_locks,
+                   path_list->fpl_flags,
+                   path_list->fpl_urpf,
+                   path_list->fpl_paths,
+                   vec_len(path_list->fpl_paths)
+                   );
+
+#if 0
+    format_fib_path_list ()
     FIB_PATH_LIST_DBG(orig_path_list, "copy-remove");
+#endif
 
     path_list->fpl_flags = flags;
     /*
@@ -1171,6 +1196,17 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
         }
         fib_path_destroy(tmp_path_index);
     }
+
+    vlib_log_debug(fib_path_list_logger,
+                   "new_path_list: path-list:[%d] type: %u locks: %u flags: %d fpl_urpf: %d fpl_paths: %p (%d)" ,
+                   path_list_index,
+                   path_list->fpl_node.fn_type,
+                   path_list->fpl_node.fn_locks,
+                   path_list->fpl_flags,
+                   path_list->fpl_urpf,
+                   path_list->fpl_paths,
+                   vec_len(path_list->fpl_paths)
+                   );
 
     /*
      * if there are no paths, then the new path-list is aborted
@@ -1228,6 +1264,17 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
 	    path_list = fib_path_list_resolve(path_list);
 	}
     }
+
+    vlib_log_debug(fib_path_list_logger,
+                   "final_path_list: path-list:[%d] type: %u locks: %u flags: %d fpl_urpf: %d fpl_paths: %p (%d)" ,
+                   path_list_index,
+                   path_list->fpl_node.fn_type,
+                   path_list->fpl_node.fn_locks,
+                   path_list->fpl_flags,
+                   path_list->fpl_urpf,
+                   path_list->fpl_paths,
+                   vec_len(path_list->fpl_paths)
+                   );
 
     return (path_list_index);
 }
