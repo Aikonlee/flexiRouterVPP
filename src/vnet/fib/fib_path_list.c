@@ -1553,6 +1553,7 @@ fib_path_list_module_init (void)
     				     /* format pair/arg */
     				     0, 0);
     fib_path_list_logger = vlib_log_register_class("fib", "path-list");
+    vlib_log_debug(fib_path_list_logger, "DBGG: fib_path_list_module_init() - 1");
 }
 
 static clib_error_t *
