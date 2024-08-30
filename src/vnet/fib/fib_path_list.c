@@ -95,7 +95,7 @@ vlib_log_class_t fib_path_list_logger;
 #define FIB_PATH_LIST_DBG(_pl, _fmt, _args...)                  \
 {                                                               \
     vlib_log_debug(fib_path_list_logger,                        \
-                   "[%U]:" _fmt,                                \
+                   _fmt ":DBG [%U]",                            \
                    format_fib_path_list,                        \
                    fib_path_list_get_index(_pl), 0,             \
                    ##_args);                                    \
@@ -323,8 +323,12 @@ fib_path_list_destroy (fib_path_list_t *path_list)
 
     vec_free(path_list->fpl_paths);
     fib_urpf_list_unlock(path_list->fpl_urpf);
+    path_list->fpl_urpf = INDEX_INVALID;
 
     fib_node_deinit(&path_list->fpl_node);
+
+    FIB_PATH_LIST_DBG(path_list, "destroy-finished");
+
     pool_put(fib_path_list_pool, path_list);
 }
 
@@ -401,7 +405,7 @@ fib_path_list_mk_lb (fib_path_list_t *path_list,
     load_balance_multipath_update(dpo, nhs,
                                   fib_path_list_fwd_flags_2_load_balance(flags));
 
-    FIB_PATH_LIST_DBG(path_list, "mk lb: %d", dpo->dpoi_index);
+    FIB_PATH_LIST_DBG(path_list, "mk-lb", "mk lb: %d", dpo->dpoi_index);
 
     vec_free(nhs);
 }
@@ -485,7 +489,7 @@ fib_path_list_back_walk (fib_node_index_t path_list_index,
 
     fib_path_list_mk_urpf(path_list);
 
-    FIB_PATH_LIST_DBG(path_list, "bw:%U",
+    FIB_PATH_LIST_DBG(path_list, "back-walk", "bw:%U",
                       format_fib_node_bw_reason, ctx->fnbw_reason);
 
     /*
@@ -704,6 +708,8 @@ fib_path_list_create (fib_path_list_flags_t flags,
     path_list = fib_path_list_alloc(&path_list_index);
     path_list->fpl_flags = flags;
 
+    FIB_PATH_LIST_DBG(path_list, "list-create-start");
+
     if (NULL != rpaths)
     {
         vec_foreach_index(i, rpaths)
@@ -723,6 +729,8 @@ fib_path_list_create (fib_path_list_flags_t flags,
                                    fib_path_cmp_for_sort);
         }
     }
+
+    FIB_PATH_LIST_DBG(path_list, "list-create");
 
     /*
      * If a shared path list is requested, consult the DB for a match
@@ -759,6 +767,8 @@ fib_path_list_create (fib_path_list_flags_t flags,
 	 */
 	path_list = fib_path_list_resolve(path_list);
     }
+
+    FIB_PATH_LIST_DBG(path_list, "list-create-end");
 
     return (path_list_index);
 }
@@ -806,6 +816,8 @@ fib_path_list_create_special (dpo_proto_t nh_proto,
      * we don't share path-lists. we can do PIC on them so why bother.
      */
     path_list = fib_path_list_resolve(path_list);
+
+    FIB_PATH_LIST_DBG(path_list, "list-create-special");
 
     return (path_list_index);
 }
@@ -937,7 +949,7 @@ fib_path_list_copy_and_path_add (fib_node_index_t orig_path_list_index,
 
     orig_path_list = fib_path_list_get(orig_path_list_index);
 
-    FIB_PATH_LIST_DBG(orig_path_list, "copy-add");
+    FIB_PATH_LIST_DBG(orig_path_list, "copy-add orig_path_list");
 
     flags = fib_path_list_flags_fixup(flags);
     path_list->fpl_flags = flags;
@@ -993,7 +1005,7 @@ fib_path_list_copy_and_path_add (fib_node_index_t orig_path_list_index,
      */
     vec_sort_with_function(path_list->fpl_paths, fib_path_cmp_for_sort);
 
-    FIB_PATH_LIST_DBG(path_list, "path-added");
+    FIB_PATH_LIST_DBG(path_list, "copy-add path-added");
 
     /*
      * check for a matching path-list in the DB.
@@ -1028,6 +1040,9 @@ fib_path_list_copy_and_path_add (fib_node_index_t orig_path_list_index,
          */
         path_list = fib_path_list_resolve(path_list);
     }
+
+
+    FIB_PATH_LIST_DBG(path_list, "copy-add end", "path_list_index:[%d]", path_list_index);
 
     return (path_list_index);
 }
@@ -1128,9 +1143,11 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
     orig_path_list = fib_path_list_get(orig_path_list_index);
 #endif
 
+/*
     vlib_log_debug(fib_path_list_logger,
-                   "orig_path_list: path-list:[%d] type: %u locks: %u flags: %d fpl_urpf: %d fpl_paths: %p (%d)" ,
-                   orig_path_list_index,
+                   "DBG[%d]: COPY_REMOVE orig_path-list:[%d] type: %u locks: %u flags: %d fpl_urpf: %d fpl_paths: %p (%d)" ,
+                   vlib_get_thread_index (),
+                   fib_path_list_get_index(orig_path_list),
                    orig_path_list->fpl_node.fn_type,
                    orig_path_list->fpl_node.fn_locks,
                    orig_path_list->fpl_flags,
@@ -1140,8 +1157,9 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
                    );
 
     vlib_log_debug(fib_path_list_logger,
-                   "path_list: path-list:[%d] type: %u locks: %u flags: %d fpl_urpf: %d fpl_paths: %p (%d)" ,
-                   path_list_index,
+                   "DBG[%d]: COPY_REMOVE path-list:[%d] type: %u locks: %u flags: %d fpl_urpf: %d fpl_paths: %p (%d)" ,
+                   vlib_get_thread_index (),
+                   fib_path_list_get_index(path_list),
                    path_list->fpl_node.fn_type,
                    path_list->fpl_node.fn_locks,
                    path_list->fpl_flags,
@@ -1149,11 +1167,10 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
                    path_list->fpl_paths,
                    vec_len(path_list->fpl_paths)
                    );
+*/
 
-#if 0
-    format_fib_path_list ()
-    FIB_PATH_LIST_DBG(orig_path_list, "copy-remove");
-#endif
+    FIB_PATH_LIST_DBG(orig_path_list, "copy-remove orig_path_list");
+    FIB_PATH_LIST_DBG(path_list, "copy-remove  new_path_list");
 
     path_list->fpl_flags = flags;
     /*
@@ -1197,27 +1214,19 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
         fib_path_destroy(tmp_path_index);
     }
 
-    vlib_log_debug(fib_path_list_logger,
-                   "new_path_list: path-list:[%d] type: %u locks: %u flags: %d fpl_urpf: %d fpl_paths: %p (%d)" ,
-                   path_list_index,
-                   path_list->fpl_node.fn_type,
-                   path_list->fpl_node.fn_locks,
-                   path_list->fpl_flags,
-                   path_list->fpl_urpf,
-                   path_list->fpl_paths,
-                   vec_len(path_list->fpl_paths)
-                   );
-
+    FIB_PATH_LIST_DBG(path_list, "copy-remove update");
     /*
      * if there are no paths, then the new path-list is aborted
      */
     if (0 == vec_len(path_list->fpl_paths)) {
-	FIB_PATH_LIST_DBG(path_list, "last-path-removed");
+    vlib_log_debug(fib_path_list_logger, "copy-remove no paths remove new path-list:DBG path-list:[%d]", fib_path_list_get_index(path_list));
+	FIB_PATH_LIST_DBG(path_list, "copy-remove last-path-removed");
 
 	fib_path_list_destroy(path_list);
 
 	path_list_index = FIB_NODE_INDEX_INVALID;
     } else {
+    vlib_log_debug(fib_path_list_logger, "copy-remove sort the paths:DBG path-list:[%d]", fib_path_list_get_index(path_list));
 	/*
 	 * we sort the paths since the key for the path-list is
 	 * the description of the paths it contains. The paths need to
@@ -1240,12 +1249,14 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
 	    exist_path_list_index = fib_path_list_db_find(path_list);
 	    if (FIB_NODE_INDEX_INVALID != exist_path_list_index)
 	    {
+        vlib_log_debug(fib_path_list_logger, "copy-remove find existing in db:DBG path-list:[%d]", exist_path_list_index);
 		fib_path_list_destroy(path_list);
 	
 		path_list_index = exist_path_list_index;
 	    }
 	    else
 	    {
+        vlib_log_debug(fib_path_list_logger, "copy-remove insert new in db and resolve:DBG path-list:[%d]", fib_path_list_get_index(path_list));
 		/*
 		 * if there was not a matching path-list, then this
 		 * new one will need inserting into the DB and resolving.
@@ -1253,6 +1264,7 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
 		fib_path_list_db_insert(path_list_index);
 
 		path_list = fib_path_list_resolve(path_list);
+        FIB_PATH_LIST_DBG(path_list, "copy-remove end - 1");
 	    }
 	}
 	else
@@ -1261,20 +1273,13 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
 	     * no shared path list requested. resolve and use the one
 	     * just created.
 	     */
+        vlib_log_debug(fib_path_list_logger, "copy-remove no shared path list requested. resolve and use the one:DBG path-list:[%d]", fib_path_list_get_index(path_list));
 	    path_list = fib_path_list_resolve(path_list);
+        FIB_PATH_LIST_DBG(path_list, "copy-remove end - 2");
 	}
     }
 
-    vlib_log_debug(fib_path_list_logger,
-                   "final_path_list: path-list:[%d] type: %u locks: %u flags: %d fpl_urpf: %d fpl_paths: %p (%d)" ,
-                   path_list_index,
-                   path_list->fpl_node.fn_type,
-                   path_list->fpl_node.fn_locks,
-                   path_list->fpl_flags,
-                   path_list->fpl_urpf,
-                   path_list->fpl_paths,
-                   vec_len(path_list->fpl_paths)
-                   );
+    vlib_log_debug(fib_path_list_logger, "copy-remove DBG: return path_list_index:[%d]", path_list_index);
 
     return (path_list_index);
 }
@@ -1392,7 +1397,7 @@ fib_path_list_recursive_loop_detect (fib_node_index_t path_list_index,
         vec_free(copy);
     }
 
-    FIB_PATH_LIST_DBG(path_list, "loop-detect: eval:%d", list_looped);
+    FIB_PATH_LIST_DBG(path_list, "loop-detect", " loop-detect: eval:%d", list_looped);
 
     if (list_looped)
     {
