@@ -2,7 +2,7 @@
 
 (Summarize the merge request content)
 
-## Issue IDs fixed
+## Related Issues
 
 (list the issue IDs fixed by this MR)
 
