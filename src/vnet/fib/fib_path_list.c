@@ -95,7 +95,7 @@ vlib_log_class_t fib_path_list_logger;
 #define FIB_PATH_LIST_DBG(_pl, _fmt, _args...)                  \
 {                                                               \
     vlib_log_debug(fib_path_list_logger,                        \
-                   _fmt ":DBG [%U]",                            \
+                   "[%U]:" _fmt,                                \
                    format_fib_path_list,                        \
                    fib_path_list_get_index(_pl), 0,             \
                    ##_args);                                    \
@@ -1130,6 +1130,8 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
      * is being worked for 6.4.1 release. Likely post fixing the ticket, this
      * patch should not be required
      */
+    vlib_log_debug(fib_path_list_logger, "copy-remove orig_pl_index:DBG path-list:[%d]", orig_path_list_index);
+
     orig_path_list = fib_path_list_get(orig_path_list_index);
     if (orig_path_list->fpl_paths == NULL)
       return FIB_NODE_INDEX_INVALID;
@@ -1142,32 +1144,6 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
     flags = fib_path_list_flags_fixup(flags);
     orig_path_list = fib_path_list_get(orig_path_list_index);
 #endif
-
-/*
-    vlib_log_debug(fib_path_list_logger,
-                   "DBG[%d]: COPY_REMOVE orig_path-list:[%d] type: %u locks: %u flags: %d fpl_urpf: %d fpl_paths: %p (%d)" ,
-                   vlib_get_thread_index (),
-                   fib_path_list_get_index(orig_path_list),
-                   orig_path_list->fpl_node.fn_type,
-                   orig_path_list->fpl_node.fn_locks,
-                   orig_path_list->fpl_flags,
-                   orig_path_list->fpl_urpf,
-                   orig_path_list->fpl_paths,
-                   vec_len(orig_path_list->fpl_paths)
-                   );
-
-    vlib_log_debug(fib_path_list_logger,
-                   "DBG[%d]: COPY_REMOVE path-list:[%d] type: %u locks: %u flags: %d fpl_urpf: %d fpl_paths: %p (%d)" ,
-                   vlib_get_thread_index (),
-                   fib_path_list_get_index(path_list),
-                   path_list->fpl_node.fn_type,
-                   path_list->fpl_node.fn_locks,
-                   path_list->fpl_flags,
-                   path_list->fpl_urpf,
-                   path_list->fpl_paths,
-                   vec_len(path_list->fpl_paths)
-                   );
-*/
 
     FIB_PATH_LIST_DBG(orig_path_list, "copy-remove orig_path_list");
     FIB_PATH_LIST_DBG(path_list, "copy-remove  new_path_list");
@@ -1467,6 +1443,7 @@ fib_path_list_lock(fib_node_index_t path_list_index)
     if (FIB_NODE_INDEX_INVALID != path_list_index)
     {
 	path_list = fib_path_list_get(path_list_index);
+    FIB_PATH_LIST_DBG(path_list, "list-LOCK");
 
 	fib_node_lock(&path_list->fpl_node);
     }
@@ -1480,7 +1457,8 @@ fib_path_list_unlock (fib_node_index_t path_list_index)
     if (FIB_NODE_INDEX_INVALID != path_list_index)
     {
 	path_list = fib_path_list_get(path_list_index);
-    
+    FIB_PATH_LIST_DBG(path_list, "list-UNLOCK");
+
 	fib_node_unlock(&path_list->fpl_node);
     }
 }
@@ -1553,7 +1531,7 @@ fib_path_list_module_init (void)
     				     /* format pair/arg */
     				     0, 0);
     fib_path_list_logger = vlib_log_register_class("fib", "path-list");
-    vlib_log_debug(fib_path_list_logger, "DBGG: fib_path_list_module_init() - 1");
+    vlib_log_debug(fib_path_list_logger, "DBGG: fib_path_list_module_init() - 2");
 }
 
 static clib_error_t *

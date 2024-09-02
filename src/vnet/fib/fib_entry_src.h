@@ -28,14 +28,19 @@ extern vlib_log_class_t fib_entry_logger;
 #define FIB_ENTRY_DBG(_e, _fmt, _args...)		\
 {   		          				\
     vlib_log_debug(fib_entry_logger,                    \
-                   "[@%d:[%U]:%U:%U]: " _fmt,           \
-                   fib_entry_get_index(_e),		\
-                   format_fib_prefix,                   \
-                   &_e->fe_prefix,                      \
-                   format_fib_entry_flags,              \
-                   fib_entry_get_flags_i(_e),           \
-                   format_fib_source,                   \
-                   fib_entry_get_source_i(_e),          \
+                   "[@%d: %U]: " _fmt,                  \
+                   fib_entry_get_index(_e),		        \
+                   format_fib_entry,                    \
+                   fib_entry_get_index(_e),		        \
+                   FIB_ENTRY_FORMAT_DETAIL2,            \
+                   ##_args);                            \
+}
+
+#define FIB_ENTRY_LOG_DBG(_e, _fmt, _args...)		    \
+{   		          				                    \
+    vlib_log_debug(fib_entry_logger,                    \
+                   "[@%d]: " _fmt,                      \
+                   fib_entry_get_index(_e),		        \
                    ##_args);                            \
 }
 
