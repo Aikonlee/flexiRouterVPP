@@ -197,7 +197,7 @@ fib_entry_src_find_or_create (fib_entry_t *fib_entry,
 {
     fib_entry_src_t *esrc;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_find_or_create");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_find_or_create");
 
     esrc = fib_entry_src_find(fib_entry, source);
 
@@ -217,7 +217,7 @@ fib_entry_src_action_deinit (fib_entry_t *fib_entry,
     fib_entry_src_t *esrc;
     u32 index = ~0;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_deinit");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_deinit");
 
     esrc = fib_entry_src_find_i(fib_entry, source, &index);
 
@@ -235,7 +235,7 @@ fib_entry_src_cover_res_t
 fib_entry_src_action_cover_change (fib_entry_t *fib_entry,
                                    fib_entry_src_t *esrc)
 {
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_cover_change");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_cover_change");
 
     FIB_ENTRY_SRC_VFT_INVOKE_AND_RETURN(esrc, fesv_cover_change,
                                         (esrc, fib_entry));
@@ -251,7 +251,7 @@ fib_entry_src_cover_res_t
 fib_entry_src_action_cover_update (fib_entry_t *fib_entry,
                                    fib_entry_src_t *esrc)
 {
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_cover_update");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_cover_update");
 
     FIB_ENTRY_SRC_VFT_INVOKE_AND_RETURN(esrc, fesv_cover_update,
                                         (esrc, fib_entry));
@@ -326,7 +326,7 @@ fib_entry_chain_type_fixup (const fib_entry_t *entry,
         return (fct);
     }
 
-    FIB_ENTRY_DBG(entry, "fib_entry_chain_type_fixup");
+    FIB_ENTRY_LOG_DBG(entry, "fib_entry_chain_type_fixup");
 
     dfct = fib_entry_get_default_chain_type(entry);
 
@@ -590,7 +590,7 @@ fib_entry_src_mk_lb (fib_entry_t *fib_entry,
 #endif
     };
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_mk_lb");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_mk_lb");
 
     /*
      * As an optimisation we allocate the vector of next-hops to be sized
@@ -732,7 +732,7 @@ fib_entry_src_action_install (fib_entry_t *fib_entry,
     fib_entry_src_t *esrc;
     int insert;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_install");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_install");
 
     fct = fib_entry_get_default_chain_type(fib_entry);
     esrc = fib_entry_src_find(fib_entry, source);
@@ -778,7 +778,7 @@ fib_entry_src_action_install (fib_entry_t *fib_entry,
 void
 fib_entry_src_action_uninstall (fib_entry_t *fib_entry)
 {
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_uninstall");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_uninstall");
     /*
      * uninstall the forwarding chain from the forwarding tables
      */
@@ -816,7 +816,7 @@ fib_entry_src_action_copy (fib_entry_t *fib_entry,
 {
     fib_entry_src_t *esrc;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_copy");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_copy");
 
     esrc = fib_entry_src_find_or_create(fib_entry,
                                         orig_src->fes_src,
@@ -862,7 +862,7 @@ fib_entry_src_action_update_from_cover (fib_entry_t *fib_entry,
 {
     fib_entry_src_t *esrc;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_update_from_cover");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_update_from_cover");
 
     esrc = fib_entry_src_find_or_create(fib_entry,
                                         orig_src->fes_src,
@@ -886,7 +886,7 @@ fib_entry_src_covered_inherit_add_i (fib_entry_t *fib_entry,
 {
     fib_entry_src_t *esrc;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_covered_inherit_add_i");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_covered_inherit_add_i");
 
     esrc = fib_entry_src_find(fib_entry, cover_src->fes_src);
 
@@ -1042,7 +1042,7 @@ fib_entry_src_covered_inherit_add (fib_entry_t *fib_entry,
 {
     fib_entry_src_t *esrc;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_covered_inherit_add");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_covered_inherit_add");
 
     esrc = fib_entry_src_find(fib_entry, source);
 
@@ -1066,7 +1066,7 @@ fib_entry_src_covered_inherit_remove (fib_entry_t *fib_entry,
 {
     ASSERT(!(esrc->fes_flags & FIB_ENTRY_SRC_FLAG_ACTIVE));
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_covered_inherit_remove");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_covered_inherit_remove");
 
     if (esrc->fes_entry_flags & FIB_ENTRY_FLAG_COVERED_INHERIT)
     {
@@ -1087,7 +1087,7 @@ fib_entry_src_action_activate (fib_entry_t *fib_entry,
     const fib_entry_src_vft_t *vft;
     fib_entry_src_t *esrc;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_activate");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_activate");
 
     esrc = fib_entry_src_find(fib_entry, source);
 
@@ -1121,6 +1121,8 @@ fib_entry_src_action_activate (fib_entry_t *fib_entry,
 				FIB_NODE_TYPE_ENTRY,
 				fib_entry_get_index(fib_entry));
 
+    FIB_ENTRY_LOG_DBG(fib_entry, "loop_detect: path_list_index %d", fib_entry->fe_parent);
+
     fib_entry_recursive_loop_detect_i(fib_entry->fe_parent);
 
     FIB_ENTRY_DBG(fib_entry, "activate: %d",
@@ -1149,7 +1151,7 @@ fib_entry_src_action_deactivate (fib_entry_t *fib_entry,
     fib_node_index_t path_list_index;
     fib_entry_src_t *esrc;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_deactivate");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_deactivate");
 
     esrc = fib_entry_src_find(fib_entry, source);
 
@@ -1177,6 +1179,8 @@ fib_entry_src_action_deactivate (fib_entry_t *fib_entry,
     path_list_index = fib_entry->fe_parent;
     fib_entry->fe_parent = FIB_NODE_INDEX_INVALID;
 
+    FIB_ENTRY_LOG_DBG(fib_entry, "loop_detect: path_list_index %d", path_list_index);
+
     fib_entry_recursive_loop_detect_i(path_list_index);
 
     /*
@@ -1192,7 +1196,7 @@ fib_entry_src_action_fwd_update (const fib_entry_t *fib_entry,
 {
     fib_entry_src_t *esrc;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_fwd_update");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_fwd_update");
 
     vec_foreach(esrc, fib_entry->fe_srcs)
     {
@@ -1210,7 +1214,7 @@ fib_entry_src_action_reactivate (fib_entry_t *fib_entry,
     fib_entry_src_t *esrc;
     int remain_installed;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_reactivate");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_reactivate");
 
     esrc = fib_entry_src_find(fib_entry, source);
 
@@ -1299,7 +1303,7 @@ fib_entry_src_action_installed (fib_entry_t *fib_entry,
 {
     fib_entry_src_t *esrc;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_installed");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_installed");
 
     esrc = fib_entry_src_find(fib_entry, source);
 
@@ -1327,7 +1331,7 @@ fib_entry_src_action_add (fib_entry_t *fib_entry,
 {
     fib_entry_src_t *esrc;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_add");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_add");
 
     esrc = fib_entry_src_find_or_create(fib_entry, source, flags);
 
@@ -1387,7 +1391,7 @@ fib_entry_src_action_update (fib_entry_t *fib_entry,
     fib_node_index_t old_path_list_index;
     fib_entry_src_t *esrc;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_update");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_update");
 
     esrc = fib_entry_src_find_or_create(fib_entry, source, flags);
 
@@ -1422,7 +1426,7 @@ fib_entry_src_action_remove_or_update_inherit (fib_entry_t *fib_entry,
 {
     fib_entry_src_t *esrc;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_remove_or_update_inherit");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_remove_or_update_inherit");
 
     esrc = fib_entry_src_find(fib_entry, source);
 
@@ -1482,7 +1486,7 @@ fib_entry_src_action_remove (fib_entry_t *fib_entry,
     fib_entry_src_flag_t sflags;
     fib_entry_src_t *esrc;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_remove");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_remove");
 
     esrc = fib_entry_src_find(fib_entry, source);
 
@@ -1660,7 +1664,7 @@ fib_entry_src_action_path_add (fib_entry_t *fib_entry,
     fib_path_list_flags_t pl_flags;
     fib_entry_src_t *esrc;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_path_add");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_path_add");
 
     esrc = fib_entry_src_find(fib_entry, source);
     if (NULL == esrc)
@@ -1724,7 +1728,7 @@ fib_entry_src_action_path_swap (fib_entry_t *fib_entry,
     fib_path_list_flags_t pl_flags;
     fib_entry_src_t *esrc;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_path_swap");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_path_swap");
 
     esrc = fib_entry_src_find(fib_entry, source);
 
@@ -1788,7 +1792,7 @@ fib_entry_src_action_path_remove (fib_entry_t *fib_entry,
     fib_node_index_t old_path_list;
     fib_entry_src_t *esrc;
 
-    FIB_ENTRY_DBG(fib_entry, "fib_entry_src_action_path_remove");
+    FIB_ENTRY_LOG_DBG(fib_entry, "fib_entry_src_action_path_remove");
 
     esrc = fib_entry_src_find(fib_entry, source);
 

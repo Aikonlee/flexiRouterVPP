@@ -1216,6 +1216,7 @@ fib_entry_src_flag_t
 fib_entry_delete (fib_node_index_t fib_entry_index,
 		  fib_source_t source)
 {
+    FIB_ENTRY_DBG(fib_entry_get(fib_entry_index), "delete");
     return (fib_entry_special_remove(fib_entry_index, source));
 }
 
@@ -1657,6 +1658,8 @@ fib_entry_lock (fib_node_index_t fib_entry_index)
     fib_entry = fib_entry_get(fib_entry_index);
 
     fib_node_lock(&fib_entry->fe_node);
+
+    FIB_ENTRY_INDEX_LOG_DBG(fib_entry_index, "FIB_ENTRY LOCK")
 }
 
 void
@@ -1667,6 +1670,8 @@ fib_entry_unlock (fib_node_index_t fib_entry_index)
     fib_entry = fib_entry_get(fib_entry_index);
 
     fib_node_unlock(&fib_entry->fe_node);
+
+    FIB_ENTRY_INDEX_LOG_DBG(fib_entry_index, "FIB_ENTRY UNLOCK")
 }
 
 void

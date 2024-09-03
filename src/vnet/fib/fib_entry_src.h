@@ -44,6 +44,14 @@ extern vlib_log_class_t fib_entry_logger;
                    ##_args);                            \
 }
 
+#define FIB_ENTRY_INDEX_LOG_DBG(_e, _fmt, _args...)		\
+{   		          				                    \
+    vlib_log_debug(fib_entry_logger,                    \
+                   "[@%d]: " _fmt,                      \
+                   _e,		                            \
+                   ##_args);                            \
+}
+
 /**
  * Source initialisation Function 
  */
