@@ -1968,13 +1968,7 @@ snat_del_address (snat_main_t * sm, ip4_address_t addr, u8 delete_sm,
   /* Find SNAT address */
   for (i = 0; i < vec_len (addresses); i++)
     {
-#ifdef FLEXIWAN_FEATURE
-      /* Feature name: session_recovery_on_nat_addr_flap */
-      if ((addresses[i].addr.as_u32 == addr.as_u32) &&
-	  (!is_session_recovery))
-#else /* FLEXIWAN_FEATURE */
       if (addresses[i].addr.as_u32 == addr.as_u32)
-#endif
 	{
 	  a = addresses + i;
 	  break;
