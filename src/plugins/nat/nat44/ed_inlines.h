@@ -372,7 +372,7 @@ nat44_ed_recover_session (snat_session_t *s, u32 sw_if_index, u32 thread_index,
     {
       vec_foreach (ap, sm->addresses)
 	{
-	  if (!nat44_ed_address_interface_match(ap, addr->as_u32))
+	  if (!nat44_ed_address_interface_match(ap, sw_if_index))
 	    {
 	      recover = 1;
 	      break;
