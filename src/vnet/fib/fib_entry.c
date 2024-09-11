@@ -40,7 +40,7 @@ static const char *fib_src_attribute_names[] = FIB_ENTRY_SRC_ATTRIBUTES;
 /*
  * Pool for all fib_entries
  */
-static fib_entry_t *fib_entry_pool;
+fib_entry_t *fib_entry_pool;
 
 /**
  * the logger
@@ -1017,6 +1017,7 @@ fib_entry_path_remove (fib_node_index_t fib_entry_index,
     fib_entry = fib_entry_get(fib_entry_index);
     ASSERT(NULL != fib_entry);
 
+    FIB_ENTRY_DBG(fib_entry, "before path remove:%U", format_fib_source, source);
     bsrc = fib_entry_get_best_src_i(fib_entry);
     best_source = fib_entry_src_get_source(bsrc);
     bflags = fib_entry_src_get_flags(bsrc);

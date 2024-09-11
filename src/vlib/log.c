@@ -160,6 +160,7 @@ vlib_log (vlib_log_level_t level, vlib_log_class_t class, char *fmt, ...)
   else
     {
       sc->last_sec_count++;
+#if 0
       if (sc->last_sec_count > sc->rate_limit)
 	return;
       else if (sc->last_sec_count == sc->rate_limit)
@@ -168,6 +169,7 @@ vlib_log (vlib_log_level_t level, vlib_log_class_t class, char *fmt, ...)
 	  s = format (s, "--- message(s) throttled ---");
 	  sc->is_throttling = 1;
 	}
+#endif
     }
 
   if (s == 0)

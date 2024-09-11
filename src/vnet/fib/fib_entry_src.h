@@ -24,6 +24,23 @@
  * Debug macro
  */
 extern vlib_log_class_t fib_entry_logger;
+extern fib_entry_t *fib_entry_pool;
+
+#define FIB_ENTRY_DBG_DUMP(_fmt)		                \
+{                                                       \
+    fib_node_index_t fei;                               \
+    vlib_log_debug(fib_entry_logger, _fmt);             \
+	pool_foreach_index (fei, fib_entry_pool)            \
+    {                                                   \
+        vlib_log_debug(fib_entry_logger,                \
+                    "[@%d: %U]",                        \
+                    fei,		                        \
+                    format_fib_entry,                   \
+                    fei,		                        \
+                    FIB_ENTRY_FORMAT_DETAIL2);          \
+	}		                                            \
+}
+
 
 #define FIB_ENTRY_DBG(_e, _fmt, _args...)		\
 {   		          				\

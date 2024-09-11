@@ -23,6 +23,8 @@
 #include <vnet/fib/ip6_fib.h>
 #include <vnet/fib/mpls_fib.h>
 
+#include <vnet/fib/fib_entry_src.h>
+
 const static char * fib_table_flags_strings[] = FIB_TABLE_ATTRIBUTES;
 
 fib_table_t *
@@ -607,6 +609,8 @@ fib_table_entry_path_add2 (u32 fib_index,
     fib_table_t *fib_table;
     u32 ii;
 
+    FIB_ENTRY_DBG_DUMP("fib_table_entry_path_add2: DUMP fib_entry_pool:");
+
     fib_table = fib_table_get(fib_index, prefix->fp_proto);
     fib_entry_index = fib_table_lookup_exact_match_i(fib_table, prefix);
 
@@ -642,6 +646,10 @@ fib_table_entry_path_add2 (u32 fib_index,
         }
     }
 
+    fib_entry_t *fib_entry;
+    fib_entry = fib_entry_get(fib_entry_index);
+    FIB_ENTRY_DBG(fib_entry, "fib_table_entry_path_add2 source:%U", format_fib_source, source);
+
     return (fib_entry_index);
 }
 
@@ -661,6 +669,8 @@ fib_table_entry_path_remove2 (u32 fib_index,
     fib_route_path_t *rpath;
     fib_table_t *fib_table;
 
+    FIB_ENTRY_DBG_DUMP("fib_table_entry_path_remove2: DUMP fib_entry_pool:");
+
     fib_table = fib_table_get(fib_index, prefix->fp_proto);
     fib_entry_index = fib_table_lookup_exact_match_i(fib_table, prefix);
 
@@ -673,8 +683,11 @@ fib_table_entry_path_remove2 (u32 fib_index,
     else
     {
 	fib_entry_src_flag_t src_flag;
-        int was_sourced;
+    int was_sourced;
+    fib_entry_t *fib_entry;
 
+    fib_entry = fib_entry_get(fib_entry_index);
+    FIB_ENTRY_DBG(fib_entry, "fib_table_entry_path_remove2 source:%U", format_fib_source, source);
         /*
          * if it's not sourced, then there's nowt to remove
          */

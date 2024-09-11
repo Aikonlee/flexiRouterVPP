@@ -53,7 +53,7 @@ fib_entry_src_rr_resolve_via_connected (fib_entry_src_t *src,
      * source is the first SRC to use said peer. The ARP source will be along
      * shortly to over-rule this RR source.
      */
-    src->fes_pl = fib_path_list_create(FIB_PATH_LIST_FLAG_NONE, paths);
+    src->fes_pl = fib_path_list_create(FIB_PATH_LIST_FLAG_NONE, paths);  /* TODO investigate*/
     src->fes_entry_flags |= (fib_entry_get_flags(fib_entry_get_index(cover)) &
                              FIB_ENTRY_FLAGS_RR_INHERITED);
 
