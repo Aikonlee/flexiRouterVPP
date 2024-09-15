@@ -1133,16 +1133,28 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
     vlib_log_debug(fib_path_list_logger, "copy-remove orig_pl_index:DBG path-list:[%d]", orig_path_list_index);
 
     if (pool_is_free_index(fib_path_list_pool, orig_path_list_index)) {
-        vlib_log_err(fib_path_list_logger, "copy-remove path-list:[%d] is NULL", orig_path_list_index);
+        vlib_log_err(fib_path_list_logger, "copy-remove path-list:[%d] is NULL ERROR", orig_path_list_index);
         return FIB_NODE_INDEX_INVALID;
     }
 
     orig_path_list = fib_path_list_get(orig_path_list_index);
+    vlib_log_debug(fib_path_list_logger, "copy-remove orig_pl_index:DBG path-list:[%d] %p", orig_path_list_index, orig_path_list);
     if (orig_path_list->fpl_paths == NULL) {
-        vlib_log_err(fib_path_list_logger, "copy-remove path-list:[%d] fpl_paths is NULL", orig_path_list_index);
+        vlib_log_err(fib_path_list_logger, "copy-remove path-list:[%d] fpl_paths is NULL ERROR", orig_path_list_index);
         return FIB_NODE_INDEX_INVALID;
     }
+
+    if (fib_path_list_get_index(orig_path_list) != orig_path_list_index) {
+        vlib_log_err(fib_path_list_logger, "copy-remove path-list:[%d] wrong index ERROR", orig_path_list_index);
+        return FIB_NODE_INDEX_INVALID;
+    }
+
     path_list = fib_path_list_alloc(&path_list_index);
+
+    if (fib_path_list_get_index(orig_path_list) != orig_path_list_index) {
+        vlib_log_err(fib_path_list_logger, "copy-remove path-list:[%d] wrong index ERROR", orig_path_list_index);
+        return FIB_NODE_INDEX_INVALID;
+    }
 
     flags = fib_path_list_flags_fixup(flags);
 #else
@@ -1151,6 +1163,11 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
     flags = fib_path_list_flags_fixup(flags);
     orig_path_list = fib_path_list_get(orig_path_list_index);
 #endif
+
+    if (fib_path_list_get_index(orig_path_list) != orig_path_list_index) {
+        vlib_log_err(fib_path_list_logger, "copy-remove path-list:[%d] wrong index ERROR", orig_path_list_index);
+        return FIB_NODE_INDEX_INVALID;
+    }
 
     FIB_PATH_LIST_DBG(orig_path_list, "copy-remove orig_path_list");
     FIB_PATH_LIST_DBG(path_list, "copy-remove  new_path_list");
@@ -1538,7 +1555,7 @@ fib_path_list_module_init (void)
     				     /* format pair/arg */
     				     0, 0);
     fib_path_list_logger = vlib_log_register_class("fib", "path-list");
-    vlib_log_debug(fib_path_list_logger, "DBGG: fib_path_list_module_init() - 5");
+    vlib_log_debug(fib_path_list_logger, "DBGG: fib_path_list_module_init() - 6");
 }
 
 static clib_error_t *
