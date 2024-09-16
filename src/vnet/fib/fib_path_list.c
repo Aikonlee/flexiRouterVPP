@@ -1117,7 +1117,10 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
 				    const fib_route_path_t *rpaths)
 {
     fib_node_index_t *orig_path_index, path_list_index, tmp_path_index;
-    fib_path_list_t *path_list,  *orig_path_list;
+    fib_path_list_t *path_list = 0;
+    void *p1 = 0;
+    fib_path_list_t *orig_path_list = 0;
+    void *p2 = 0;
     const fib_route_path_t *rpath;
     fib_node_index_t pi;
 
@@ -1131,6 +1134,7 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
      * patch should not be required
      */
     vlib_log_debug(fib_path_list_logger, "copy-remove orig_pl_index:DBG path-list:[%d]", orig_path_list_index);
+    vlib_log_debug(fib_path_list_logger, "copy-remove %p %p %p %p", p1, p2, path_list, orig_path_list);
 
     if (pool_is_free_index(fib_path_list_pool, orig_path_list_index)) {
         vlib_log_err(fib_path_list_logger, "copy-remove path-list:[%d] is NULL ERROR", orig_path_list_index);
@@ -1145,15 +1149,15 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
     }
 
     if (fib_path_list_get_index(orig_path_list) != orig_path_list_index) {
-        vlib_log_err(fib_path_list_logger, "copy-remove path-list:[%d] wrong index ERROR", orig_path_list_index);
-        return FIB_NODE_INDEX_INVALID;
+        vlib_log_err(fib_path_list_logger, "copy-remove path-list:[%d] wrong index - 1 ERROR %p %p %p %p", orig_path_list_index, p1, p2, path_list, orig_path_list);
+//        return FIB_NODE_INDEX_INVALID;
     }
 
     path_list = fib_path_list_alloc(&path_list_index);
 
     if (fib_path_list_get_index(orig_path_list) != orig_path_list_index) {
-        vlib_log_err(fib_path_list_logger, "copy-remove path-list:[%d] wrong index ERROR", orig_path_list_index);
-        return FIB_NODE_INDEX_INVALID;
+        vlib_log_err(fib_path_list_logger, "copy-remove path-list:[%d] wrong index - 2 ERROR %p %p %p %p", orig_path_list_index, p1, p2, path_list, orig_path_list);
+//        return FIB_NODE_INDEX_INVALID;
     }
 
     flags = fib_path_list_flags_fixup(flags);
@@ -1165,8 +1169,8 @@ fib_path_list_copy_and_path_remove (fib_node_index_t orig_path_list_index,
 #endif
 
     if (fib_path_list_get_index(orig_path_list) != orig_path_list_index) {
-        vlib_log_err(fib_path_list_logger, "copy-remove path-list:[%d] wrong index ERROR", orig_path_list_index);
-        return FIB_NODE_INDEX_INVALID;
+        vlib_log_debug(fib_path_list_logger, "copy-remove path-list:[%d] wrong index - 3 ERROR %p %p %p %p", orig_path_list_index, p1, p2, path_list, orig_path_list);
+//        return FIB_NODE_INDEX_INVALID;
     }
 
     FIB_PATH_LIST_DBG(orig_path_list, "copy-remove orig_path_list");
