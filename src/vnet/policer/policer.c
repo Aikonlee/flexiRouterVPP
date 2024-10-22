@@ -196,13 +196,14 @@ ip4_policer_add_del (u32 sw_if_index, u8 *config_name, u8 is_add)
         rv = VNET_API_ERROR_NO_SUCH_ENTRY;
       else
         {
-          rv = vnet_feature_enable_disable ("ip4-unicast", "ip4-policer",
-                                            sw_if_index, 1, 0, 0);
-          if (!rv)
+          vec_validate_init_empty (pm->ip4_policer_index_by_sw_if_index,
+                                   sw_if_index, ~0);
+          if (pm->ip4_policer_index_by_sw_if_index[sw_if_index] == ~0)
             {
-              vec_validate_init_empty (pm->ip4_policer_index_by_sw_if_index,
-                                       sw_if_index, ~0);
-              pm->ip4_policer_index_by_sw_if_index[sw_if_index] = p[0];
+               rv = vnet_feature_enable_disable ("ip4-unicast", "ip4-policer",
+                                                 sw_if_index, 1, 0, 0);
+               if (!rv)
+                 pm->ip4_policer_index_by_sw_if_index[sw_if_index] = p[0];
             }
         }
     }
@@ -221,6 +222,17 @@ ip4_policer_add_del (u32 sw_if_index, u8 *config_name, u8 is_add)
     }
   return rv;
 }
+
+static clib_error_t *
+ip4_policer_detach_policer (vnet_main_t * vnm, u32 sw_if_index, u32 is_add)
+{
+  if (!is_add)
+    ip4_policer_add_del (sw_if_index, NULL, 0);
+  return (NULL);
+}
+
+VNET_SW_INTERFACE_ADD_DEL_FUNCTION (ip4_policer_detach_policer);
+
 #endif /* Flexiwan feature - policer_enhancements_for_qos */
 
 u8 *
