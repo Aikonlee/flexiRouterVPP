@@ -15,6 +15,13 @@
  *------------------------------------------------------------------
  */
 
+/*
+ *  Copyright (C) 2024 flexiWAN Ltd.
+ *  List of fixes and changes made for FlexiWAN (denoted by FLEXIWAN_FIX and FLEXIWAN_FEATURE flags):
+ *   - Disabled use of VAES optimization for crypto_native plugin because of SIGILL 
+ *
+ */
+
 #include <vlib/vlib.h>
 #include <vnet/plugin/plugin.h>
 #include <vnet/crypto/crypto.h>
@@ -473,7 +480,7 @@ foreach_aes_cbc_handler_type;
 #include <fcntl.h>
 
 clib_error_t *
-#ifdef __VAES__
+#if defined(__VAES__) && !defined(FLEXIWAN_FIX)
 crypto_native_aes_cbc_init_icl (vlib_main_t * vm)
 #elif __AVX512F__
 crypto_native_aes_cbc_init_skx (vlib_main_t * vm)
