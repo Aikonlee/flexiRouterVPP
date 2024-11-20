@@ -527,7 +527,7 @@ typedef enum vnet_hw_interface_flags_t_
 } vnet_hw_interface_flags_t;
 
 #ifdef FLEXIWAN_FEATURE
-typedef enum vnet_interface_flexiwan_flags_t_
+typedef enum vnet_interface_setup_flags_t_
 {
   VNET_INTERFACE_FLEXIWAN_FLAG_NONE,
 
@@ -539,7 +539,7 @@ typedef enum vnet_interface_flexiwan_flags_t_
   */
   VNET_INTERFACE_FLEXIWAN_FLAG_VPPSB_TUN = (1 << 1),
 
-} vnet_interface_flexiwan_flags_t;
+} vnet_interface_setup_flags_t;
 #endif /* FLEXIWAN_FEATURE */
 
 
@@ -560,7 +560,7 @@ typedef struct vnet_hw_interface_t
   /* flags */
   vnet_hw_interface_flags_t flags;
 #ifdef FLEXIWAN_FEATURE
-  vnet_interface_flexiwan_flags_t flexiwan_flags;
+  vnet_interface_setup_flags_t setup_flags;
 #endif /* FLEXIWAN_FEATURE */
 
 

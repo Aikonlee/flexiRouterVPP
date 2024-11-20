@@ -797,7 +797,7 @@ vnet_register_interface (vnet_main_t * vnm,
 			 u32 hw_class_index, u32 hw_instance
 #ifdef FLEXIWAN_FEATURE
                                            ,
-       vnet_interface_flexiwan_flags_t flexiwan_flags
+       vnet_interface_setup_flags_t setup_flags
 #endif /* FLEXIWAN_FEATURE */
        )
 {
@@ -823,7 +823,7 @@ vnet_register_interface (vnet_main_t * vnm,
   hw->default_rx_mode = VNET_HW_IF_RX_MODE_POLLING;
 
 #ifdef FLEXIWAN_FEATURE
-  hw->flexiwan_flags = flexiwan_flags;
+  hw->setup_flags = setup_flags;
 #endif /* FLEXIWAN_FEATURE */
 
   if (dev_class->format_device_name)

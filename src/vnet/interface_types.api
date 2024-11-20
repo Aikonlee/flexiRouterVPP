@@ -80,7 +80,7 @@ enum if_type
 	IF_API_TYPE_PIPE = 3,
 };
 
-enum if_flexiwan_flags {
+enum if_setup_flags {
   IF_API_FLEXIWAN_FLAG_NO_VPPSB       = 1, /* ignore interface by VPPSB */
   IF_API_FLEXIWAN_FLAG_VPPSB_TUN      = 2, /* VPPSB uses TUN and not TAP to expose the interface to Linux*/
 };

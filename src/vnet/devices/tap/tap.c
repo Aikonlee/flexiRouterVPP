@@ -170,7 +170,7 @@ tap_create_if (vlib_main_t * vm, tap_create_if_args_t * args)
   unsigned int offload = 0;
   int sndbuf = 0;
 #ifdef FLEXIWAN_FEATURE
-  vnet_interface_flexiwan_flags_t flexiwan_flags = 0;
+  vnet_interface_setup_flags_t setup_flags = 0;
 #endif /* FLEXIWAN_FEATURE */
 
   if (args->id != ~0)
@@ -714,7 +714,7 @@ tap_create_if (vlib_main_t * vm, tap_create_if_args_t * args)
 
 #ifdef FLEXIWAN_FEATURE
   if (args->tap_flags & TAP_FLAG_NO_VPPSB)
-    flexiwan_flags |= VNET_INTERFACE_FLEXIWAN_FLAG_NO_VPPSB;
+    setup_flags |= VNET_INTERFACE_FLEXIWAN_FLAG_NO_VPPSB;
 #endif /* FLEXIWAN_FEATURE */
 
   if (vif->type != VIRTIO_IF_TYPE_TUN)
@@ -723,7 +723,7 @@ tap_create_if (vlib_main_t * vm, tap_create_if_args_t * args)
 	ethernet_register_interface (vnm, virtio_device_class.index,
 				     vif->dev_instance, vif->mac_addr,
 				     &vif->hw_if_index,
-				     virtio_eth_flag_change, flexiwan_flags);
+				     virtio_eth_flag_change, setup_flags);
       if (args->error)
 	{
 	  args->rv = VNET_API_ERROR_INVALID_REGISTRATION;
@@ -736,7 +736,7 @@ tap_create_if (vlib_main_t * vm, tap_create_if_args_t * args)
       vif->hw_if_index = vnet_register_interface
 	(vnm, virtio_device_class.index,
 	 vif->dev_instance /* device instance */ ,
-	 tun_device_hw_interface_class.index, vif->dev_instance, flexiwan_flags);
+	 tun_device_hw_interface_class.index, vif->dev_instance, setup_flags);
 
     }
   tm->tap_ids = clib_bitmap_set (tm->tap_ids, vif->id, 1);
