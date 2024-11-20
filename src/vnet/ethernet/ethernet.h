@@ -370,7 +370,7 @@ clib_error_t *ethernet_register_interface (vnet_main_t * vnm,
 					   flag_change
 #ifdef FLEXIWAN_FEATURE
                         ,
-             vnet_interface_flexiwan_flags_t flexiwan_flags
+             vnet_interface_setup_flags_t setup_flags
 #endif /* FLEXIWAN_FEATURE */
              );
 
@@ -493,7 +493,7 @@ clib_error_t *next_by_ethertype_register (next_by_ethertype_t * l3_next,
 int vnet_create_loopback_interface (u32 * sw_if_indexp, u8 * mac_address,
 				    u8 is_specified, u32 user_instance
 #ifdef FLEXIWAN_FEATURE
-        , vnet_interface_flexiwan_flags_t flexiwan_flags
+        , vnet_interface_setup_flags_t setup_flags
 #endif /* FLEXIWAN_FEATURE */
             );
 int vnet_delete_loopback_interface (u32 sw_if_index);
