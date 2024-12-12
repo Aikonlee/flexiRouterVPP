@@ -35,6 +35,11 @@
  *     The ACLs are encoded with the value that points to one of the nat44-1to1
  *     actions. The feature checks for match in both in2out and out2in
  *     directions and applies NAT on a match.
+ *
+ *   - prefer_interface_address_during_nat : The order of NAT addresses
+ *     has a direct impact to which address gets used for NAT. The change aims
+ *     to make the interface address as having higher precendence over the
+ *     other NAT addresses added as IP ranges.
  */
 /**
  * @file nat.c
@@ -1406,7 +1411,8 @@ int nat44_plugin_disable ();
 #ifdef FLEXIWAN_FEATURE
 /*
  * Feature name: nat_interface_specific_address_selection,
- *		 session_recovery_on_nat_addr_flap
+ *		 session_recovery_on_nat_addr_flap,
+ *		 prefer_interface_address_during_nat
  */
 /**
  * @brief Add external address to NAT44 pool
@@ -1417,12 +1423,13 @@ int nat44_plugin_disable ();
  * @param vrf_id	  VRF id of tenant, ~0 means independent of VRF
  * @param twice_nat	  1 if twice NAT address
  * @param skip_auto_route_setup   1 to avoid setting up route for the NAT addr 
+ * @param add_as_first    1 to add as the first in the list of addresses
  *
  * @return 0 on success, non-zero value otherwise
  */
 int snat_add_address (snat_main_t * sm, u32 * sw_if_indexes,
 		      ip4_address_t * addr, u32 vrf_id, u8 twice_nat,
-                      u8 skip_auto_route_setup);
+                      u8 skip_auto_route_setup, u8 add_as_first);
 
 /**
  * @brief Delete external address from NAT44 pool
