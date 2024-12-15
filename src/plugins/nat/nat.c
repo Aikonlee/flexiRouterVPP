@@ -76,6 +76,11 @@
  *     The ACLs are encoded with the value that points to one of the nat44-1to1
  *     actions. The feature checks for match in both in2out and out2in
  *     directions and applies NAT on a match.
+ *
+ *   - prefer_interface_address_during_nat : The order of NAT addresses
+ *     has a direct impact to which address gets used for NAT. The change aims
+ *     to make the interface address as having higher precendence over the
+ *     other NAT addresses added as IP ranges.
  */
 
 #include <vnet/vnet.h>
@@ -760,10 +765,13 @@ snat_add_del_addr_to_fib (ip4_address_t * addr, u8 p_len, u32 sw_if_index,
 }
 
 #ifdef FLEXIWAN_FEATURE
-/* Feature name: nat_interface_specific_address_selection */
+/* Feature name: nat_interface_specific_address_selection,
+ * prefer_interface_address_during_nat
+ */
 int
 snat_add_address (snat_main_t * sm, u32 * sw_if_indexes, ip4_address_t * addr,
-		  u32 vrf_id, u8 twice_nat, u8 skip_auto_route_setup)
+                  u32 vrf_id, u8 twice_nat, u8 skip_auto_route_setup,
+                  u8 add_as_first)
 #else
 int
 snat_add_address (snat_main_t * sm, ip4_address_t * addr, u32 vrf_id,
@@ -792,10 +800,36 @@ snat_add_address (snat_main_t * sm, ip4_address_t * addr, u32 vrf_id,
     }
   /* *INDENT-ON* */
 
+#ifdef FLEXIWAN_FEATURE /* Feature name:
+                           prefer_interface_address_during_nat */
+  if (add_as_first)
+    {
+      if (twice_nat)
+        {
+          vec_insert (sm->twice_nat_addresses, 1, 0);
+          ap = &(sm->twice_nat_addresses[0]);
+        }
+      else
+        {
+          vec_insert (sm->addresses, 1, 0);
+          ap = &(sm->addresses[0]);
+        }
+    }
+  else
+    {
+      if (twice_nat)
+        vec_add2 (sm->twice_nat_addresses, ap, 1);
+      else
+        vec_add2 (sm->addresses, ap, 1);
+    }
+#else /* FLEXIWAN_FEATURE - Feature name:
+         prefer_interface_address_during_nat */
   if (twice_nat)
     vec_add2 (sm->twice_nat_addresses, ap, 1);
   else
     vec_add2 (sm->addresses, ap, 1);
+#endif /* FLEXIWAN_FEATURE - Feature name:
+         prefer_interface_address_during_nat */
 
   ap->addr = *addr;
 #ifdef FLEXIWAN_FEATURE /* Feature name:
@@ -5060,17 +5094,20 @@ match:
 	  return;
 
 #ifdef FLEXIWAN_FEATURE /* Feature name:
-                           nat_interface_specific_address_selection */
+                           nat_interface_specific_address_selection
+                           prefer_interface_address_during_nat */
       u32 * sw_if_indexes = NULL;
       vec_alloc (sw_if_indexes, 1);
       vec_add1 (sw_if_indexes, sw_if_index);
-      (void) snat_add_address (sm, sw_if_indexes, address, ~0, twice_nat, 0);
+      (void)snat_add_address (sm, sw_if_indexes, address, ~0, twice_nat, 0, 1);
       vec_free (sw_if_indexes);
 #else /* FLEXIWAN_FEATURE - Feature name:
-         nat_interface_specific_address_selection */
+         nat_interface_specific_address_selection
+         prefer_interface_address_during_nat */
       (void) snat_add_address (sm, address, ~0, twice_nat);
 #endif /* FLEXIWAN_FEATURE - Feature name:
-          nat_interface_specific_address_selection */
+          nat_interface_specific_address_selection
+          prefer_interface_address_during_nat */
       /* Scan static map resolution vector */
       for (j = 0; j < vec_len (sm->to_resolve); j++)
 	{
@@ -5201,6 +5238,7 @@ snat_add_interface_address (snat_main_t * sm, u32 sw_if_index, int is_del,
 #ifdef FLEXIWAN_FEATURE
   /* Feature name: session_recovery_on_nat_addr_flap */
   /* Feature name: nat_interface_specific_address_selection */
+  /* prefer_interface_address_during_nat */
   /* Assign session_recovery value on the interface */
   vec_validate_init_empty (sm->auto_add_sw_if_indices_session_recovery,
 		  sw_if_index, 0);
@@ -5215,11 +5253,11 @@ snat_add_interface_address (snat_main_t * sm, u32 sw_if_index, int is_del,
         vec_alloc (sw_if_indexes, 1);
         vec_add1 (sw_if_indexes, sw_if_index);
         (void) snat_add_address (sm, sw_if_indexes, first_int_addr, ~0,
-                                 twice_nat, 0);
+                                 twice_nat, 0, 1);
         vec_free (sw_if_indexes);
       }
       else
-        (void) snat_add_address (sm, NULL, first_int_addr, ~0, twice_nat, 0);
+        (void)snat_add_address (sm, NULL, first_int_addr, ~0, twice_nat, 0, 1);
     }
 #else
   /* If the address is already bound - or static - add it now */

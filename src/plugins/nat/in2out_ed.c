@@ -45,6 +45,11 @@
  *     actions. The feature checks for match in both in2out and out2in
  *     directions and applies NAT on a match.
  *
+ *   - prefer_interface_address_during_nat : The order of NAT addresses
+ *     has a direct impact to which address gets used for NAT. The change aims
+ *     to make the interface address as having higher precendence over the
+ *     other NAT addresses added as IP ranges.
+ *
  *  List of fixes made for FlexiWAN (denoted by FLEXIWAN_FIX flag):
  *   - identity_nat_tcp_out2in: Fix to make out2in identity NAT TCP flows work
  *   - set_correct_table_for_lookup: In nat44_ed_not_translate_output_feature
@@ -288,7 +293,13 @@ nat_ed_alloc_addr_and_port (snat_main_t * sm, u32 rx_fib_index,
 	{
 #define _(N, j, n, unused)                                                   \
   case NAT_PROTOCOL_##N:                                                     \
-    if (a->fib_index == rx_fib_index)                                        \
+    /* #ifdef FLEXIWAN_FEATURE - prefer_interface_address_during_nat */      \
+          /* Also consider vrf independent addresses. Currently, */          \
+          /* module adds interface addresses as vrf independent addresses */ \
+    if ((a->fib_index == rx_fib_index) || (a->fib_index == ~0))              \
+    /* #else FLEXIWAN_FEATURE - prefer_interface_address_during_nat */       \
+    /*if (a->fib_index == rx_fib_index) */                                   \
+    /* #endif FLEXIWAN_FEATURE - prefer_interface_address_during_nat */      \
       {                                                                      \
         /* first try port suggested by caller */                             \
         u16 port = clib_net_to_host_u16 (*outside_port);                     \

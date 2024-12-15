@@ -37,6 +37,11 @@
  *     The ACLs are encoded with the value that points to one of the nat44-1to1
  *     actions. The feature checks for match in both in2out and out2in
  *     directions and applies NAT on a match.
+ *
+ *   - prefer_interface_address_during_nat : The order of NAT addresses
+ *     has a direct impact to which address gets used for NAT. The change aims
+ *     to make the interface address as having higher precendence over the
+ *     other NAT addresses added as IP ranges.
  */
 /**
  * @file
@@ -697,6 +702,7 @@ add_address_command_fn (vlib_main_t * vm,
       /*
        * Feature name:	session_recovery_on_nat_addr_flap,
        *		nat_interface_specific_address_selection
+       *		prefer_interface_address_during_nat
        */
       /*
        * Both session_recovery and interface specific NAT address selection
@@ -704,7 +710,7 @@ add_address_command_fn (vlib_main_t * vm,
        * and not in address range mode
        */
       if (is_add)
-	rv = snat_add_address (sm, NULL, &this_addr, vrf_id, twice_nat, 0);
+	rv = snat_add_address (sm, NULL, &this_addr, vrf_id, twice_nat, 0, 0);
       else
 	rv = snat_del_address (sm, ~0, this_addr, 1, twice_nat);
 #else
