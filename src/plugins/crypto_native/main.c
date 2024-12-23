@@ -15,6 +15,13 @@
  *------------------------------------------------------------------
  */
 
+/*
+ *  Copyright (C) 2024 flexiWAN Ltd.
+ *  List of fixes and changes made for FlexiWAN (denoted by FLEXIWAN_FIX and FLEXIWAN_FEATURE flags):
+ *   - Disabled use of VAES optimization for crypto_native plugin because of SIGILL 
+ *
+ */
+
 #include <vlib/vlib.h>
 #include <vnet/plugin/plugin.h>
 #include <vnet/crypto/crypto.h>
@@ -79,8 +86,10 @@ crypto_native_init (vlib_main_t * vm)
 
   if (0);
 #if __x86_64__
+#if !defined(FLEXIWAN_FIX)
   else if (crypto_native_aes_cbc_init_icl && clib_cpu_supports_vaes ())
     error = crypto_native_aes_cbc_init_icl (vm);
+#endif /* FLEXIWAN_FIX */
   else if (crypto_native_aes_cbc_init_skx && clib_cpu_supports_avx512f ())
     error = crypto_native_aes_cbc_init_skx (vm);
   else if (crypto_native_aes_cbc_init_hsw && clib_cpu_supports_avx2 ())
@@ -101,8 +110,11 @@ crypto_native_init (vlib_main_t * vm)
 #if __x86_64__
   if (clib_cpu_supports_pclmulqdq ())
     {
-      if (crypto_native_aes_gcm_init_icl && clib_cpu_supports_vaes ())
+      if (0);
+#if !defined(FLEXIWAN_FIX)
+      else if (crypto_native_aes_gcm_init_icl && clib_cpu_supports_vaes ())
 	error = crypto_native_aes_gcm_init_icl (vm);
+#endif /* FLEXIWAN_FIX */
       else if (crypto_native_aes_gcm_init_skx && clib_cpu_supports_avx512f ())
 	error = crypto_native_aes_gcm_init_skx (vm);
       else if (crypto_native_aes_gcm_init_hsw && clib_cpu_supports_avx2 ())
