@@ -24,6 +24,7 @@
  *     The ACLs are encoded with the value that points to one of the nat44-1to1
  *     actions. The feature checks for match in both in2out and out2in
  *     directions and applies NAT on a match.
+ *  - acl_counters_api : Implement APIs to send and reset ACL counters
  */
 
 #include <stddef.h>
@@ -2465,6 +2466,61 @@ static void
 						    mp->context);
     }
 }
+
+
+#ifdef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - acl_counters_api */
+static void
+vl_api_acl_get_counters_t_handler (vl_api_acl_get_counters_t * mp)
+{
+  acl_main_t *am = &acl_main;
+  vl_api_acl_get_counters_reply_t *rmp;
+
+  vl_api_registration_t *reg;
+  reg = vl_api_client_index_to_registration (mp->client_index);
+  if (!reg)
+    return;
+
+  vlib_counter_t result;
+  acl_plugin_counter_lock (am);
+  u32 count = vec_len (am->combined_acl_counters);
+  u32 msg_size = sizeof (*rmp) + sizeof (rmp->matches[0]) * count;
+  rmp = vl_msg_api_alloc (msg_size);
+  clib_memset (rmp, 0, msg_size);
+
+  for (u32 i = 0; i < count; i++)
+    {
+      vlib_get_combined_counter (&am->combined_acl_counters[i], 0, &result);
+      rmp->matches[i] = clib_host_to_net_u64 (result.packets);
+    }
+  acl_plugin_counter_unlock (am);
+
+  rmp->_vl_msg_id = clib_net_to_host_u16
+    (VL_API_ACL_GET_COUNTERS_REPLY + am->msg_id_base);
+  rmp->context = mp->context;
+  rmp->count = clib_host_to_net_u32 (count);
+  vl_api_send_msg (reg, (u8 *) rmp);
+}
+
+static void
+vl_api_acl_reset_counters_t_handler (vl_api_acl_reset_counters_t * mp)
+{
+  acl_main_t *am = &acl_main;
+  i32 rv = 0;
+  vl_api_acl_reset_counters_reply_t *rmp;
+  vl_api_registration_t *reg;
+  reg = vl_api_client_index_to_registration (mp->client_index);
+  if (!reg)
+    return;
+
+  acl_plugin_counter_lock (am);
+  for (u32 i = 0; i < vec_len (am->combined_acl_counters); i++)
+    vlib_clear_combined_counters (&am->combined_acl_counters[i]);
+  acl_plugin_counter_unlock (am);
+  REPLY_MACRO (VL_API_ACL_RESET_COUNTERS_REPLY);
+}
+
+#endif /* FLEXIWAN_FEATURE - acl_counters_api */
+
 
 static void
 acl_set_timeout_sec (int timeout_type, u32 value)

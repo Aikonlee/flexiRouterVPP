@@ -18,6 +18,14 @@
  *------------------------------------------------------------------
  */
 
+/*
+ *  Copyright (C) 2021 flexiWAN Ltd.
+ *  List of fixes and changes made for FlexiWAN
+ *   (denoted by FLEXIWAN_FIX and FLEXIWAN_FEATURE flags):
+ *
+ *  - acl_counters_api : Implement APIs to send and reset ACL counters
+ */
+
 #include <vat/vat.h>
 #include <vlibapi/api.h>
 #include <vlibmemory/api.h>
@@ -321,6 +329,77 @@ static int api_macip_acl_interface_list_dump (vat_main_t * vam)
 {
   return 0;
 }
+
+#ifdef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - acl_counters_api */
+static int api_acl_get_counters (vat_main_t * vam)
+{
+  acl_test_main_t * am = &acl_test_main;
+  vl_api_acl_get_counters_t * mp;
+  u32 msg_size = sizeof(*mp);
+  int ret;
+
+  vam->result_ready = 0;
+  mp = vl_msg_api_alloc_as_if_client(msg_size);
+  clib_memset (mp, 0, msg_size);
+  mp->_vl_msg_id = ntohs (VL_API_ACL_GET_COUNTERS + am->msg_id_base);
+  mp->client_index = vam->my_client_index;
+
+  /* send it... */
+  S(mp);
+
+  /* Wait for a reply... */
+  W (ret);
+  return ret;
+}
+
+static void vl_api_acl_get_counters_reply_t_handler
+  (vl_api_acl_get_counters_reply_t * mp)
+{
+  vat_main_t *vam = &vat_main;
+  i32 retval = clib_net_to_host_u32 (mp->retval);
+  if (vam->async_mode)
+    {
+      vam->async_errors += (retval < 0);
+    }
+  else
+    {
+      u8 *out = 0;
+      out = format(out, "(ACL Index, Matches)\n");
+
+      for(u32 i = 0; i < clib_net_to_host_u32 (mp->count); i++)
+        out = format(out, "(%u, %u)\n", i,
+                     clib_net_to_host_u64(mp->matches[i]));
+
+      out = format(out, "\n");
+      clib_warning("%s", out);
+      vec_free(out);
+      vam->retval = retval;
+      vam->result_ready = 1;
+    }
+}
+
+static int api_acl_reset_counters (vat_main_t * vam)
+{
+  acl_test_main_t * am = &acl_test_main;
+  vl_api_acl_reset_counters_t * mp;
+  u32 msg_size = sizeof(*mp);
+  int ret;
+
+  vam->result_ready = 0;
+  mp = vl_msg_api_alloc_as_if_client(msg_size);
+  clib_memset (mp, 0, msg_size);
+  mp->_vl_msg_id = ntohs (VL_API_ACL_RESET_COUNTERS + am->msg_id_base);
+  mp->client_index = vam->my_client_index;
+
+  /* send it... */
+  S(mp);
+
+  /* Wait for a reply... */
+  W (ret);
+  return ret;
+}
+
+#endif /* FLEXIWAN_FEATURE - acl_counters_api */
 
 static int api_acl_add_replace (vat_main_t * vam)
 {

@@ -19,6 +19,14 @@
     used to control the ACL plugin
 */
 
+/*
+ *  Copyright (C) 2021 flexiWAN Ltd.
+ *  List of fixes and changes made for FlexiWAN
+ *   (denoted by FLEXIWAN_FIX and FLEXIWAN_FEATURE flags):
+ *
+ *  - acl_counters_api : Implement APIs to send and reset ACL counters
+ */
+
 option version = "2.0.0";
 
 import "plugins/acl/acl_types.api";
@@ -497,3 +505,40 @@ autoreply define acl_stats_intf_counters_enable
   bool enable;
   option vat_help = "[disable]";
 };
+
+/* #ifdef FLEXIWAN_FEATURE - acl_counters_api */
+/** \brief Get the array of ACL match counters
+    @param client_index - opaque cookie to identify the sender
+    @param context - sender context, to match reply w/ request
+*/
+
+define acl_get_counters
+{
+  u32 client_index;
+  u32 context;
+};
+
+/** \brief Reply with the array of ACL counters carrying number of matches
+    @param context - returned sender context, to match reply w/ request
+    @param count - total number of elements in the array
+    @param matches - the array of ACL match counters
+*/
+
+define acl_get_counters_reply
+{
+  u32 context;
+  u32 retval;
+  u32 count;
+  u64 matches[count];
+};
+
+/** \brief Reset the array of ACL match counters
+    @param client_index - opaque cookie to identify the sender
+    @param context - sender context, to match reply w/ request
+*/
+autoreply define acl_reset_counters
+{
+  u32 client_index;
+  u32 context;
+};
+/* #endif FLEXIWAN_FEATURE - acl_counters_api */
