@@ -79,7 +79,7 @@
 /**
  * Pool of ABF objects
  */
-static fwabf_policy_t *abf_policy_pool;
+fwabf_policy_t *abf_policy_pool;
 
 /**
   * DB of ABF policy objects
