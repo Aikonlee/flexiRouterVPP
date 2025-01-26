@@ -28,81 +28,6 @@
 #include <vnet/interface_funcs.h>
 
 /**
- * An extension of the 'vnet_sw_interface_t' interface:
- * binds tunnel or WAN interface into FIB.
- * The 'via' of tunnel is remote peer address, e.g. 10.100.0.4,
- * the 'via' of WAN interface is default GW, e.g. 192.168.1.1.
- *
- * The FWABF uses path labels to route packets. User can assign labels to WAN
- * interfaces or to tunnel loopback interfaces. Than he can add FWABF policy
- * rule with packet classification and labels. The FWABF will check if packet
- * matches the policy classification. If there is match, it will choose
- * interface for packet forwarding by policy label.
- */
-typedef struct fwabf_link_t
-{
-  /**
-   * Linkage into the FIB graph
-   */
-  fib_node_t fnode;
-
-  /**
-   * The DPO actually used for forwarding
-   */
-  dpo_id_t dpo;
-
-  /**
-   * ip4/ip6/whatever.
-   * For now (March 2020) we don't enable mixed IPv4/6 tunnels and WAN-s.
-   */
-  dpo_proto_t dpo_proto;
-
-  /**
-   * The path-list describing how to forward using this interface
-   */
-  fib_node_index_t      pathlist_index;
-  fib_path_list_flags_t pathlist_flags;
-  fib_route_path_t      pathlist_rpath;
-
-  /**
-   * Sibling index on the path-list
-   */
-  u32 pathlist_sibling;
-
-  /*
-   * The index of vnet_sw_interface_t interface served by this object.
-   */
-  u32 sw_if_index;
-
-  /*
-   * The FlexiWAN multilink label.
-   */
-  fwabf_label_t fwlabel;
-
-  /*
-   * The quality (loss * delay * jitter).  It is used for FlexiWAN QBR feature (Quality Based Routing).
-   */
-  fwabf_quality_t quality;
-
-} fwabf_link_t;
-
-
-/**
- * An auxiliary structure that unites various data related to label,
- * like list of interfaces with same label, label usage statistics, etc.
- */
-typedef struct fwabf_label_data_t_
-{
-  u32* interfaces;  /* indexes of vnet_sw_interface_t interfaces served by this object.*/
-  u32  counter_hits;
-  u32  counter_misses;
-  u32  counter_enforced_hits;
-  u32  counter_enforced_misses;
-  u32  counter_quality_hits;
-  u32  counter_quality_reduced_hits;
-} fwabf_label_data_t;
-
-/**
  * FIB node type for the fwabf_sw_interface object.
  */
 fib_node_type_t fwabf_link_fib_node_type;
@@ -111,13 +36,13 @@ fib_node_type_t fwabf_link_fib_node_type;
  * Database of fwabf_link_t objects. Vector.
  * sw_if_index is index in this array. The vector is never shrinks.
  */
-static fwabf_link_t* fwabf_links = NULL;
+fwabf_link_t* fwabf_links = NULL;
 
 /**
  * Map of labels to fwabf_sw_interfaces.
  * Label is index, element is structure with list of sw_if_index-s.
  */
-static fwabf_label_data_t* fwabf_labels = NULL;
+fwabf_label_data_t* fwabf_labels = NULL;
 
 /**
  * Map of adjacencies to labels.

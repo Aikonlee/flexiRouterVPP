@@ -19,317 +19,237 @@
  *  The FWABF plugin is fork of the FDIO VPP ABF plugin.
  *  It enhances ABF with functionality required for Flexiwan Multi-Link feature.
  *  For more details see official documentation on the Flexiwan Multi-Link.
+ *
+ *  adding_fwabf_vpp_apis - Adding VPP VPI to dump the policy, label and link
+ *  states and statistic values.
  */
-
-#include <stddef.h>
 
 #include <vnet/vnet.h>
 #include <vnet/plugin/plugin.h>
 #include <fwabf/fwabf_policy.h>
-#include <fwabf/fwabf_itf_attach.h>
-#include <vnet/mpls/mpls_types.h>
-#include <vnet/fib/fib_path_list.h>
-#include <vnet/fib/fib_api.h>
+#include <fwabf/fwabf_links.h>
 
 #include <vpp/app/version.h>
-
 #include <vlibapi/api.h>
 #include <vlibmemory/api.h>
-
-
-#ifdef FWABF_API_MESSAGES_ARE_SUPPORTED  /* python bindings are not supported yet */
-
-/* define message IDs */
-#include <fwabf/fwabf_msg_enum.h>
-
-/* define message structures */
-#define vl_typedefs
-#include <fwabf/fwabf_all_api_h.h>
-#undef vl_typedefs
-
-/* define generated endian-swappers */
-#define vl_endianfun
-#include <fwabf/fwabf_all_api_h.h>
-#undef vl_endianfun
-
-/* instantiate all the print functions we know about */
-#define vl_print(handle, ...) vlib_cli_output (handle, __VA_ARGS__)
-#define vl_printfun
-#include <fwabf/fwabf_all_api_h.h>
-#undef vl_printfun
-
-/* Get the API version number */
-#define vl_api_version(n,v) static u32 api_version=(v);
-#include <fwabf/fwabf_all_api_h.h>
-#undef vl_api_version
-
 
 /**
  * Base message ID fot the plugin
  */
-static u32 abf_base_msg_id;
+static u32 fwabf_base_msg_id;
+#define REPLY_MSG_ID_BASE fwabf_base_msg_id
 
+/* define message IDs */
+#include <fwabf/fwabf.api_enum.h>
+#include <fwabf/fwabf.api_types.h>
 #include <vlibapi/api_helper_macros.h>
 
-/* List of message types that this plugin understands */
+#define FWABF_MAX_PER_POLICY_GROUP_LABELS (64)
 
-#define foreach_abf_plugin_api_msg                    \
-_(FWABF_PLUGIN_GET_VERSION, fwabf_plugin_get_version)     \
-_(FWABF_POLICY_ADD_DEL, fwabf_policy_add_del)             \
-_(FWABF_POLICY_DUMP, fwabf_policy_dump)                   \
-_(FWABF_ITF_ATTACH_ADD_DEL, fwabf_itf_attach_add_del)     \
-_(FWABF_ITF_ATTACH_DUMP, fwabf_itf_attach_dump)
+extern fwabf_label_data_t* fwabf_labels;
+extern fwabf_policy_t *abf_policy_pool;
+extern fwabf_link_t *fwabf_links;
 
+/*
+ * The function dumps all the fwabf policy states and stats
+ */
 static void
-vl_api_fwabf_plugin_get_version_t_handler (vl_api_fwabf_plugin_get_version_t * mp)
+vl_api_fwabf_policy_dump_t_handler(vl_api_fwabf_policy_dump_t * mp)
 {
-  vl_api_fwabf_plugin_get_version_reply_t *rmp;
-  int msg_size = sizeof (*rmp);
-  unix_shared_memory_queue_t *q;
-
-  q = vl_api_client_index_to_input_queue (mp->client_index);
-  if (q == 0)
+  vl_api_fwabf_policy_details_t *rmp;
+  vl_api_registration_t *reg =
+    vl_api_client_index_to_registration (mp->client_index);
+  if (!reg)
     {
+      clib_warning ("Client index to registration failed");
       return;
     }
 
-  rmp = vl_msg_api_alloc (msg_size);
-  clib_memset (rmp, 0, msg_size);
-  rmp->_vl_msg_id =
-    ntohs (VL_API_FWABF_PLUGIN_GET_VERSION_REPLY + abf_base_msg_id);
-  rmp->context = mp->context;
-  rmp->major = htonl (FWABF_PLUGIN_VERSION_MAJOR);
-  rmp->minor = htonl (FWABF_PLUGIN_VERSION_MINOR);
-
-  vl_msg_api_send_shmem (q, (u8 *) & rmp);
-}
-
-static void
-vl_api_fwabf_policy_add_del_t_handler (vl_api_fwabf_policy_add_del_t * mp)
-{
-  vl_api_fwabf_policy_add_del_reply_t *rmp;
-  fib_route_path_t *paths = NULL, *path;
-  int rv = 0;
-  u8 pi;
-
-  vec_validate (paths, mp->policy.n_paths - 1);
-
-  for (pi = 0; pi < mp->policy.n_paths; pi++)
-    {
-      path = &paths[pi];
-      rv = fib_path_api_parse (&mp->policy.paths[pi], path);
-
-      if (0 != rv)
-	{
-	  goto done;
-	}
-    }
-
-  if (mp->is_add)
-    {
-      abf_policy_update (ntohl (mp->policy.policy_id),
-			 ntohl (mp->policy.acl_index), paths);
-    }
-  else
-    {
-      fwabf_policy_delete (ntohl (mp->policy.policy_id), paths);
-    }
-done:
-  vec_free (paths);
-
-  REPLY_MACRO (VL_API_FWABF_POLICY_ADD_DEL_REPLY + abf_base_msg_id);
-}
-
-static void
-vl_api_fwabf_itf_attach_add_del_t_handler (vl_api_fwabf_itf_attach_add_del_t * mp)
-{
-  vl_api_fwabf_itf_attach_add_del_reply_t *rmp;
-  fib_protocol_t fproto = (mp->attach.is_ipv6 ?
-			   FIB_PROTOCOL_IP6 : FIB_PROTOCOL_IP4);
-  int rv = 0;
-
-  if (mp->is_add)
-    {
-      fwabf_itf_attach (fproto,
-		      ntohl (mp->attach.policy_id),
-		      ntohl (mp->attach.priority),
-		      ntohl (mp->attach.sw_if_index));
-    }
-  else
-    {
-      fwabf_itf_detach (fproto,
-		      ntohl (mp->attach.policy_id),
-		      ntohl (mp->attach.sw_if_index));
-    }
-
-  REPLY_MACRO (VL_API_FWABF_ITF_ATTACH_ADD_DEL_REPLY + abf_base_msg_id);
-}
-
-typedef struct abf_dump_walk_ctx_t_
-{
-  unix_shared_memory_queue_t *q;
-  u32 context;
-} abf_dump_walk_ctx_t;
-
-static int
-abf_policy_send_details (u32 pi, void *args)
-{
-  fib_route_path_encode_t *api_rpaths = NULL, *api_rpath;
-  vl_api_fwabf_policy_details_t *mp;
-  abf_dump_walk_ctx_t *ctx;
-  vl_api_fib_path_t *fp;
-  size_t msg_size;
   fwabf_policy_t *p;
-  u8 n_paths;
+  pool_foreach (p, abf_policy_pool)
+    {
+      u32 n_groups = vec_len (p->action.link_groups);
+      u32 msg_size = sizeof (vl_api_fwabf_policy_details_t) +
+        (n_groups * sizeof (vl_api_fwabf_policy_group_t));
 
-  ctx = args;
-  p = fwabf_policy_get (pi);
-  n_paths = fib_path_list_get_n_paths (p->ap_pl);
-  msg_size = sizeof (*mp) + sizeof (mp->policy.paths[0]) * n_paths;
+      rmp = vl_msg_api_alloc (msg_size);
+      clib_memset (rmp, 0, msg_size);
+      rmp->_vl_msg_id = clib_net_to_host_u16
+        (VL_API_FWABF_POLICY_DETAILS + fwabf_base_msg_id);
+      rmp->context = mp->context;
 
-  mp = vl_msg_api_alloc (msg_size);
-  clib_memset (mp, 0, msg_size);
-  mp->_vl_msg_id = ntohs (VL_API_FWABF_POLICY_DETAILS + abf_base_msg_id);
+      rmp->id = clib_host_to_net_u32 (p->id);
+      rmp->acl_index = clib_host_to_net_u32 (p->acl);
+      rmp->counter_matched = clib_host_to_net_u32 (p->counter_matched);
+      rmp->counter_applied = clib_host_to_net_u32 (p->counter_applied);
+      rmp->counter_fallback = clib_host_to_net_u32 (p->counter_fallback);
+      rmp->counter_dropped = clib_host_to_net_u32 (p->counter_dropped);
+      rmp->override_default_route = p->override_default_route;
+      rmp->action_fallback = p->action.fallback;
+      rmp->action_alg = p->action.alg;
+      rmp->group_count = clib_host_to_net_u32 (n_groups);
 
-  /* fill in the message */
-  mp->context = ctx->context;
-  mp->policy.n_paths = n_paths;
-  mp->policy.acl_index = htonl (p->acl);
-  mp->policy.policy_id = htonl (p->id);
+      for (u32 i = 0; i < n_groups; i++)
+        {
+          fwabf_policy_link_group_t *link_group = &(p->action.link_groups[i]);
+          rmp->groups[i].group_alg = link_group->alg;
+          u32 n_links = vec_len (link_group->links);
+          rmp->groups[i].label_count = clib_host_to_net_u32 (n_links);
+          /*
+           * if the label_count is > 64 then only the first 64 entries shall be
+           * returned as response. The truncation can be detected on receiving
+           * the response by checking if the label_count is > 64.
+           */
+          for (u32 j = 0;
+               (j < n_links && j < FWABF_MAX_PER_POLICY_GROUP_LABELS); j++)
+            {
+              rmp->groups[i].labels[j] =
+                clib_host_to_net_u32 ((u32) link_group->links[j]);
+            }
+        }
 
-  fib_path_list_walk_w_ext (p->ap_pl, NULL, fib_path_encode, &api_rpaths);
-
-  fp = mp->policy.paths;
-  vec_foreach (api_rpath, api_rpaths)
-  {
-    fib_api_path_encode (api_rpath, fp);
-    fp++;
-  }
-
-  vl_msg_api_send_shmem (ctx->q, (u8 *) & mp);
-
-  return (1);
+      vl_api_send_msg (reg, (u8 *) rmp);
+    }
+  return;
 }
 
+/*
+ * The function dumps all the fwabf label states and stats
+ */
 static void
-vl_api_fwabf_policy_dump_t_handler (vl_api_fwabf_policy_dump_t * mp)
+vl_api_fwabf_label_dump_t_handler (vl_api_fwabf_label_dump_t * mp)
 {
-  unix_shared_memory_queue_t *q;
-
-  q = vl_api_client_index_to_input_queue (mp->client_index);
-  if (q == 0)
+  vl_api_fwabf_label_details_t *rmp;
+  u32 msg_size;
+  u32 sw_if_index_count;
+  vl_api_registration_t *reg =
+    vl_api_client_index_to_registration (mp->client_index);
+  if (!reg)
     {
+      clib_warning ("Client index to registration failed");
       return;
     }
 
-  abf_dump_walk_ctx_t ctx = {
-    .q = q,
-    .context = mp->context,
-  };
+  for (u32 i = 0; i < vec_len (fwabf_labels); i++)
+    {
+      fwabf_label_data_t *label = &fwabf_labels[i];
+      sw_if_index_count = vec_len(label->interfaces);
+      msg_size = sizeof(vl_api_fwabf_label_details_t) +
+        (sw_if_index_count * sizeof(vl_api_interface_index_t));
 
-  abf_policy_walk (abf_policy_send_details, &ctx);
+      rmp = vl_msg_api_alloc (msg_size);
+      clib_memset (rmp, 0, msg_size);
+      rmp->_vl_msg_id = clib_net_to_host_u16
+        (VL_API_FWABF_LABEL_DETAILS + fwabf_base_msg_id);
+      rmp->context = mp->context;
+
+      rmp->label = clib_host_to_net_u32 (i);
+      rmp->hits = clib_host_to_net_u32 (label->counter_hits);
+      rmp->misses = clib_host_to_net_u32 (label->counter_misses);
+      rmp->enforced_hits = clib_host_to_net_u32 (label->counter_enforced_hits);
+      rmp->enforced_misses =
+        clib_host_to_net_u32 (label->counter_enforced_misses);
+      rmp->quality_hits = clib_host_to_net_u32 (label->counter_quality_hits);
+      rmp->quality_reduced_hits =
+        clib_host_to_net_u32 (label->counter_quality_reduced_hits);
+
+      for (u32 j = 0; j < sw_if_index_count; j++)
+        rmp->sw_if_indexes[j] = clib_host_to_net_u32 (label->interfaces[j]);
+      rmp->sw_if_index_count = clib_host_to_net_u32 (sw_if_index_count);
+
+      vl_api_send_msg (reg, (u8 *) rmp);
+    }
 }
 
-static int
-abf_itf_attach_send_details (u32 fiai, void *args)
+/*
+ * The function dumps all the fwabf link states and stats
+ */
+static void
+vl_api_fwabf_link_dump_t_handler (vl_api_fwabf_link_dump_t * mp)
 {
-  vl_api_fwabf_itf_attach_details_t *mp;
-  abf_dump_walk_ctx_t *ctx;
-  fwabf_itf_attach_t *fia;
+  vl_api_fwabf_link_details_t *rmp;
+  vl_api_registration_t *reg =
+    vl_api_client_index_to_registration (mp->client_index);
+  if (!reg)
+    {
+      clib_warning ("Client index to registration failed");
+      return;
+    }
+
+  fwabf_link_t *link;
+  vec_foreach (link, fwabf_links)
+    {
+      rmp = vl_msg_api_alloc (sizeof(vl_api_fwabf_link_details_t));
+      clib_memset (rmp, 0, sizeof(*rmp));
+      rmp->_vl_msg_id = clib_net_to_host_u16
+        (VL_API_FWABF_LINK_DETAILS + fwabf_base_msg_id);
+      rmp->context = mp->context;
+
+      rmp->label = clib_host_to_net_u32 ((u32) link->fwlabel);
+      rmp->loss = clib_host_to_net_u32 (link->quality.loss);
+      rmp->delay = clib_host_to_net_u32 (link->quality.delay);
+      rmp->jitter = clib_host_to_net_u32 (link->quality.jitter);
+      rmp->dpoi_index = clib_host_to_net_u32 (link->dpo.dpoi_index);
+      rmp->path_list_index = clib_host_to_net_u32 (link->pathlist_index);
+      rmp->sw_if_index = clib_host_to_net_u32 (link->sw_if_index);
+
+      vl_api_send_msg (reg, (u8 *) rmp);
+    }
+}
+
+static void
+vl_api_fwabf_policy_reset_stats_t_handler
+(vl_api_fwabf_policy_reset_stats_t * mp)
+{
+  vl_api_fwabf_policy_reset_stats_reply_t *rmp;
+  i32 rv = 0;
+
   fwabf_policy_t *p;
+  pool_foreach (p, abf_policy_pool)
+    {
+      p->counter_matched = 0;
+      p->counter_applied = 0;
+      p->counter_fallback = 0;
+      p->counter_dropped = 0;
+    }
 
-  ctx = args;
-  fia = fwabf_itf_attach_get (fiai);
-  p = fwabf_policy_get (fia->fia_policy);
-
-  mp = vl_msg_api_alloc (sizeof (*mp));
-  mp->_vl_msg_id = ntohs (VL_API_FWABF_ITF_ATTACH_DETAILS + abf_base_msg_id);
-
-  mp->context = ctx->context;
-  mp->attach.policy_id = htonl (p->id);
-  mp->attach.sw_if_index = htonl (fia->fia_sw_if_index);
-  mp->attach.priority = htonl (fia->fia_prio);
-  mp->attach.is_ipv6 = (fia->fia_proto == FIB_PROTOCOL_IP6);
-
-  vl_msg_api_send_shmem (ctx->q, (u8 *) & mp);
-
-  return (1);
+  REPLY_MACRO (VL_API_FWABF_POLICY_RESET_STATS_REPLY);
 }
 
 static void
-vl_api_fwabf_itf_attach_dump_t_handler (vl_api_fwabf_itf_attach_dump_t * mp)
+vl_api_fwabf_label_reset_stats_t_handler
+(vl_api_fwabf_label_reset_stats_t * mp)
 {
-  unix_shared_memory_queue_t *q;
+  vl_api_fwabf_label_reset_stats_reply_t *rmp;
+  i32 rv = 0;
 
-  q = vl_api_client_index_to_input_queue (mp->client_index);
-  if (q == 0)
+  for (u32 i = 0; i < vec_len (fwabf_labels); i++)
     {
-      return;
+      fwabf_label_data_t *label = &fwabf_labels[i];
+      label->counter_hits = 0;
+      label->counter_misses = 0;
+      label->counter_enforced_hits = 0;
+      label->counter_enforced_misses = 0;
+      label->counter_quality_hits = 0;
+      label->counter_quality_reduced_hits = 0;
     }
 
-  abf_dump_walk_ctx_t ctx = {
-    .q = q,
-    .context = mp->context,
-  };
-
-  abf_itf_attach_walk (abf_itf_attach_send_details, &ctx);
+  REPLY_MACRO (VL_API_FWABF_LABEL_RESET_STATS_REPLY);
 }
 
-#define vl_msg_name_crc_list
-#include <fwabf/fwabf_all_api_h.h>
-#undef vl_msg_name_crc_list
+#include <fwabf/fwabf.api.c>
 
-/* Set up the API message handling tables */
 static clib_error_t *
-abf_plugin_api_hookup (vlib_main_t * vm)
+fwabf_api_init (vlib_main_t * vm)
 {
-#define _(N,n)                                                  \
-    vl_msg_api_set_handlers((VL_API_##N + abf_base_msg_id),     \
-                            #n,					\
-                            vl_api_##n##_t_handler,             \
-                            vl_noop_handler,                    \
-                            vl_api_##n##_t_endian,              \
-                            vl_api_##n##_t_print,               \
-                            sizeof(vl_api_##n##_t), 1);
-  foreach_abf_plugin_api_msg;
-#undef _
+  /* Set up the API message handling tables */
+  fwabf_base_msg_id = setup_message_id_table ();
 
   return 0;
 }
 
-static void
-setup_message_id_table (api_main_t * apim)
-{
-#define _(id,n,crc) \
-  vl_msg_api_add_msg_name_crc (apim, #n "_" #crc, id + abf_base_msg_id);
-  foreach_vl_msg_name_crc_fwabf;
-#undef _
-}
+VLIB_INIT_FUNCTION (fwabf_api_init);
 
-static clib_error_t *
-abf_api_init (vlib_main_t * vm)
-{
-  clib_error_t *error = 0;
-
-  u8 *name = format (0, "abf_%08x%c", api_version, 0);
-
-  /* Ask for a correctly-sized block of API message decode slots */
-  abf_base_msg_id = vl_msg_api_get_msg_ids ((char *) name,
-					    VL_MSG_FIRST_AVAILABLE);
-
-  error = abf_plugin_api_hookup (vm);
-
-  /* Add our API messages to the global name_crc hash table */
-  setup_message_id_table (&api_main);
-
-  vec_free (name);
-
-  return error;
-}
-
-VLIB_INIT_FUNCTION (abf_api_init);
-
-#endif //#ifdef (FWABF_API_MESSAGES_ARE_SUPPORTED)  /* python bindings are not supported yet */
 
 /* *INDENT-OFF* */
 VLIB_PLUGIN_REGISTER () = {
