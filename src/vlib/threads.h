@@ -16,6 +16,8 @@
 /*
  * List of fixes made for FlexiWAN (denoted by FLEXIWAN_FIX flag):
  *  - reusable_function_to_get_workers_count_and_index
+ *  - increase_sync_wait_time - Increasing the sync timeout to prevent
+ *  stopping of VPP in devices with CPU not isolated for VPP execution
  */
 
 #ifndef included_vlib_threads_h
@@ -205,7 +207,11 @@ u32 vlib_frame_queue_main_init (u32 node_index, u32 frame_queue_nelts);
 /* long barrier timeout, for gdb... */
 #define BARRIER_SYNC_TIMEOUT (600.1)
 #else
+#ifdef FLEXIWAN_FIX /* FLEXIWAN_FIX - increase_sync_wait_time */
+#define BARRIER_SYNC_TIMEOUT (2.0)
+#else /* FLEXIWAN_FIX - increase_sync_wait_time */
 #define BARRIER_SYNC_TIMEOUT (1.0)
+#endif /* FLEXIWAN_FIX - increase_sync_wait_time */
 #endif
 
 #define vlib_worker_thread_barrier_sync(X) {vlib_worker_thread_barrier_sync_int(X, __FUNCTION__);}
