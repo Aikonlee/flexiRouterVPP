@@ -1991,9 +1991,7 @@ snat_del_address (snat_main_t * sm, ip4_address_t addr, u8 delete_sm,
   if (sw_if_index != ~0)
     {
       /* sw_if_index shall be passed as != ~0 only from addr_delete callback */
-      is_session_recovery =
-        nat44_interface_address_is_session_recovery (sw_if_index,
-                                                     &(addr.as_u32));
+      is_session_recovery = nat44_interface_is_session_recovery (sw_if_index);
     }
 #endif /* FLEXIWAN_FEATURE - Feature name:
           nat_interface_specific_address_selection,
@@ -5242,11 +5240,10 @@ snat_add_interface_address (snat_main_t * sm, u32 sw_if_index, int is_del,
   /* Assign session_recovery value on the interface */
   vec_validate_init_empty (sm->auto_add_sw_if_indices_session_recovery,
 		  sw_if_index, 0);
+  sm->auto_add_sw_if_indices_session_recovery[sw_if_index] = 1;
 
   if (first_int_addr)
     {
-      sm->auto_add_sw_if_indices_session_recovery[sw_if_index] =
-        first_int_addr[0].as_u32;
       if (!twice_nat)
       {
         u32 * sw_if_indexes = NULL;
