@@ -286,7 +286,7 @@ nat_ed_alloc_addr_and_port (snat_main_t * sm, u32 rx_fib_index,
       /* Feature name: nat_interface_specific_address_selection */
       /* Prefer selecting address assigned to the out interface */
       if ((sw_if_index != ~0) &&
-          (nat44_ed_address_interface_match (a, sw_if_index)))
+          (nat44_ed_address_interface_match (a, sw_if_index, NULL)))
         continue;
 #endif
       switch (nat_proto)
@@ -746,7 +746,7 @@ nat44_ed_not_translate (snat_main_t * sm, vlib_node_runtime_t * node,
           for (int i = 0; i < vec_len (sm->addresses); i++)
             {
               a = sm->addresses + i;
-              if (nat44_ed_address_interface_match (a, sw_if_index))
+              if (nat44_ed_address_interface_match (a, sw_if_index, NULL))
                 continue;
               else
                 return 0;

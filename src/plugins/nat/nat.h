@@ -1052,22 +1052,14 @@ unformat_function_t unformat_nat_protocol;
 /* Feature name: session_recovery_on_nat_addr_flap */
 /** \brief Check if the given sw_if_index has session recovery set
     @param sw_if_index
-    @param addr_as_u32 - Additional match parameter that represents NAT addr
     @return > 0 if interface has session recovery set
 */
 always_inline bool
-nat44_interface_address_is_session_recovery
-  (u32 sw_if_index, u32 * addr_as_u32)
+nat44_interface_is_session_recovery (u32 sw_if_index)
 {
   snat_main_t *sm = &snat_main;
   if (vec_len (sm->auto_add_sw_if_indices_session_recovery) > sw_if_index)
-    {
-      if (addr_as_u32)
-        return (sm->auto_add_sw_if_indices_session_recovery[sw_if_index] ==
-                *addr_as_u32);
-      else
-        return sm->auto_add_sw_if_indices_session_recovery[sw_if_index];
-    }
+    return sm->auto_add_sw_if_indices_session_recovery[sw_if_index];
   return 0;
 }
 
@@ -1075,14 +1067,26 @@ nat44_interface_address_is_session_recovery
  * represented by the sw_if_index
     @param nat_addr - NAT address context
     @param sw_if_index
+    @param ip_addr_as_u32 - Additional match parameter that represents NAT addr
     @return 0 if the address is enabled on this interface 
 */
 always_inline i32
-nat44_ed_address_interface_match(snat_address_t * nat_addr, u32 sw_if_index)
+nat44_ed_address_interface_match(snat_address_t * nat_addr, u32 sw_if_index,
+                                 u32 *ip_addr_as_u32)
 {
   for (u32 i = 0; i < vec_len (nat_addr->sw_if_indexes); i++)
-    if (nat_addr->sw_if_indexes[i] == sw_if_index)
-      return 0;
+    {
+      if (nat_addr->sw_if_indexes[i] == sw_if_index)
+        {
+          if (ip_addr_as_u32)
+            {
+              if(*ip_addr_as_u32 == nat_addr->addr.as_u32)
+                return 0;
+            }
+          else
+            return 0;
+        }
+    }
   return -1;
 }
 #endif

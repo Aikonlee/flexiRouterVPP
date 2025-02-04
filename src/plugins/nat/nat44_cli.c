@@ -1133,7 +1133,7 @@ nat44_show_interfaces_command_fn (vlib_main_t * vm, unformat_input_t * input,
                      (nat_interface_is_inside(i) &&
                       nat_interface_is_outside(i)) ? "in out" :
                      (nat_interface_is_inside(i) ? "in" : "out"),
-                     (nat44_interface_address_is_session_recovery(i->sw_if_index, NULL) ?
+                     (nat44_interface_is_session_recovery(i->sw_if_index) ?
 		     "session-recovery-on" : ""));
 #else
     vlib_cli_output (vm, " %U %s", format_vnet_sw_if_index_name, vnm,
@@ -1154,7 +1154,7 @@ nat44_show_interfaces_command_fn (vlib_main_t * vm, unformat_input_t * input,
                      (nat_interface_is_inside(i) &&
                       nat_interface_is_outside(i)) ? "in out" :
                      (nat_interface_is_inside(i) ? "in" : "out"),
-                     (nat44_interface_address_is_session_recovery(i->sw_if_index, NULL) ?
+                     (nat44_interface_is_session_recovery(i->sw_if_index) ?
 		     "session-recovery-on" : ""));
 #else
     vlib_cli_output (vm, " %U output-feature %s",
