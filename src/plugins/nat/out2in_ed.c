@@ -760,7 +760,7 @@ icmp_match_out2in_ed (snat_main_t * sm, vlib_node_runtime_t * node,
        * Check for ICMP type not required if NAT44-1to1 is true. As the feature
        * allows initiating ICMP from out2in direction.
        */
-      if (PREDICT_FALSE (!nat44_1to1))
+      if (PREDICT_FALSE (!(*nat44_1to1)))
 #endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
       if (PREDICT_FALSE
 	  (vnet_buffer (b)->ip.reass.icmp_type_or_tcp_flags !=
@@ -785,7 +785,8 @@ icmp_match_out2in_ed (snat_main_t * sm, vlib_node_runtime_t * node,
 					      sm_fib_index, ip->dst_address,
 					      l_port, rx_fib_index, *proto,
 #ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1 */
-					      pairing_addr,
+                                              ((*nat44_1to1) ?
+                                               pairing_addr : NULL),
 #endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
 					      node, rx_fib_index,
 					      thread_index, 0, 0,
