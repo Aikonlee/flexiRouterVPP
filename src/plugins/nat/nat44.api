@@ -1015,6 +1015,10 @@ define nat44_user_session_dump {
   u32 vrf_id;
 };
 
+/** ifdef FLEXIWAN_FEATURE Feature name: nat_add_interface_specific_address */
+/** Add new field sw_if_index */
+/** endif FLEXIWAN_FEATURE - Feature name: nat_add_interface_specific_address*/
+
 /** \brief NAT44 user's sessions response
     @param context - sender context, to match reply w/ request
     @param outside_ip_address - outside IPv4 address
@@ -1035,6 +1039,7 @@ define nat44_user_session_dump {
                                   only if twice-nat session)
     @param ext_host_nat_port - post-NAT external host port (valid only if
                                twice-nat session)
+    @param sw_if_index - unique index of the interface
 */
 define nat44_user_session_details {
   u32 context;
@@ -1051,6 +1056,7 @@ define nat44_user_session_details {
   u16 ext_host_port;
   vl_api_ip4_address_t ext_host_nat_address;
   u16 ext_host_nat_port;
+  u32 sw_if_index;
 };
 
 /** \brief NAT44 load-balancing address and port pair

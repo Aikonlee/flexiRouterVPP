@@ -1442,6 +1442,9 @@ send_nat44_user_session_details (snat_session_t * s,
 	  rmp->ext_host_nat_port = s->ext_host_nat_port;
 	}
     }
+#ifdef FLEXIWAN_FEATURE /* Feature name: nat_add_interface_specific_address */
+  rmp->sw_if_index = clib_host_to_net_u32 (s->sw_if_index);
+#endif /* FLEXIWAN_FEATURE - Feature name: nat_add_interface_specific_address*/
 
   vl_api_send_msg (reg, (u8 *) rmp);
 }
@@ -1503,7 +1506,12 @@ vl_api_nat44_user_session_dump_t_handler (vl_api_nat44_user_session_dump_t *
     {
       /* *INDENT-OFF* */
       pool_foreach (s, tsm->sessions) {
+#ifdef FLEXIWAN_FEATURE /* Feature name: nat_add_interface_specific_address */
+        if ((s->in2out.addr.as_u32 == ukey.addr.as_u32) ||
+            (ukey.addr.as_u32 == 0))
+#else /* FLEXIWAN_FEATURE - Feature name: nat_add_interface_specific_address */
         if (s->in2out.addr.as_u32 == ukey.addr.as_u32)
+#endif /* FLEXIWAN_FEATURE - Feature name: nat_add_interface_specific_address*/
           {
             send_nat44_user_session_details (s, reg, mp->context);
           }
