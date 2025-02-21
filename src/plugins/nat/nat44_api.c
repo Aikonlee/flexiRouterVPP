@@ -1403,6 +1403,13 @@ send_nat44_user_session_details (snat_session_t * s,
   clib_memcpy (rmp->outside_ip_address, (&s->out2in.addr), 4);
   clib_memcpy (rmp->inside_ip_address, (&s->in2out.addr), 4);
 
+#ifdef FLEXIWAN_FEATURE /* Feature name: policy_nat44_1to1 */
+  /*
+   * Retaining the session flags as is in the session context supports in
+   * debugging and monitoring
+   */
+    rmp->flags = clib_host_to_net_u32 (s->flags);
+#else /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
   if (snat_is_session_static (s))
     rmp->flags |= NAT_API_IS_STATIC;
 
@@ -1411,6 +1418,7 @@ send_nat44_user_session_details (snat_session_t * s,
 
   if (is_ed_session (s) || is_fwd_bypass_session (s))
     rmp->flags |= NAT_API_IS_EXT_HOST_VALID;
+#endif /* FLEXIWAN_FEATURE - Feature name: policy_nat44_1to1 */
 
   rmp->last_heard = clib_host_to_net_u64 ((u64) s->last_heard);
   rmp->total_bytes = clib_host_to_net_u64 (s->total_bytes);

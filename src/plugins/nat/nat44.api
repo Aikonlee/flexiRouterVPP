@@ -1019,6 +1019,24 @@ define nat44_user_session_dump {
 /** Add new field sw_if_index */
 /** endif FLEXIWAN_FEATURE - Feature name: nat_add_interface_specific_address*/
 
+/**
+  ifdef FLEXIWAN_FEATURE Feature name: policy_nat44_1to1
+    Update flag field:
+    From:
+    vl_api_nat_config_flags_t flags;
+    @param flags - flag NAT_IS_STATIC if session is static,
+                   flag NAT_IS_TWICE_NAT if session is twice-nat,
+                   flag NAT_IS_EXT_HOST_VALID if external host address
+                   and port are valid
+    To:
+    u32 flags;
+    @param flags - Flag value as exists in the session context
+
+  This helps in debugging and monitoring as the session state values are
+  available as is in the session context
+
+  endif FLEXIWAN_FEATURE Feature name: policy_nat44_1to1
+*/
 /** \brief NAT44 user's sessions response
     @param context - sender context, to match reply w/ request
     @param outside_ip_address - outside IPv4 address
@@ -1026,10 +1044,7 @@ define nat44_user_session_dump {
     @param inside_ip_address - inside IPv4 address
     @param inside_port - inside port
     @param protocol - protocol
-    @param flags - flag NAT_IS_STATIC if session is static,
-                   flag NAT_IS_TWICE_NAT if session is twice-nat,
-                   flag NAT_IS_EXT_HOST_VALID if external host address
-                   and port are valid
+    @param flags - Flag value as exists in the session context
     @param last_heard - last heard timer
     @param total_bytes - count of bytes sent through session
     @param total_pkts - count of pakets sent through session
@@ -1048,7 +1063,7 @@ define nat44_user_session_details {
   vl_api_ip4_address_t inside_ip_address;
   u16 inside_port;
   u16 protocol;
-  vl_api_nat_config_flags_t flags;
+  u32 flags;
   u64 last_heard;
   u64 total_bytes;
   u32 total_pkts;
