@@ -51,6 +51,15 @@
  *   - remove_ttl_check_in_nat: TTL check is to be made while forwarding the
  *     packet, so the check for ttl==1 in NAT is not required. It causes issues
  *     in establishing BGP connection with the next hop via the NAT interface
+ *
+ *   - handle_wrong_worker_handoff: The packet can come to wrong thread index
+ *     from the out2in direction in the below scenario:
+ *     1. A packet (p0) with no matching session comes in from the out2in
+ *     direction. It is forwarded to thread 'tn' based on its destination addr.
+ *     2. Before this packet (p0) is processed in thread 'tn', a packet (p1)
+ *     from the in2out direction creates a session with worker thread 'tn+1'.
+ *     3. While processing p0 in this thread 'tn', the mismatch in thread
+ *     index and session_thread_index leads to invalid access.
  */
 
 #include <vlib/vlib.h>
@@ -808,8 +817,17 @@ icmp_match_out2in_ed (snat_main_t * sm, vlib_node_runtime_t * node,
 	  next = NAT_NEXT_DROP;
 	  goto out;
 	}
+#ifdef FLEXIWAN_FIX /* FLEXIWAN_FIX - handle_wrong_worker_handoff */
+      if (thread_index != ed_value_get_thread_index (&value))
+        {
+          b->error = node->errors[NAT_OUT2IN_ED_ERROR_NO_TRANSLATION];
+          next = NAT_NEXT_DROP;
+          goto out;
+        }
+#else /* FLEXIWAN_FIX - handle_wrong_worker_handoff */
 
       ASSERT (thread_index == ed_value_get_thread_index (&value));
+#endif /* FLEXIWAN_FIX - handle_wrong_worker_handoff */
       s =
 	pool_elt_at_index (tsm->sessions,
 			   ed_value_get_session_index (&value));
@@ -1139,7 +1157,16 @@ nat44_ed_out2in_fast_path_node_fn_inline (vlib_main_t * vm,
 	  next[0] = NAT_NEXT_OUT2IN_ED_SLOW_PATH;
 	  goto trace0;
 	}
+#ifdef FLEXIWAN_FIX /* FLEXIWAN_FIX - handle_wrong_worker_handoff */
+      if (thread_index != ed_value_get_thread_index (&value0))
+        {
+          b0->error = node->errors[NAT_OUT2IN_ED_ERROR_NO_TRANSLATION];
+          next[0] = NAT_NEXT_DROP;
+          goto trace0;
+        }
+#else /* FLEXIWAN_FIX - handle_wrong_worker_handoff */
       ASSERT (thread_index == ed_value_get_thread_index (&value0));
+#endif /* FLEXIWAN_FIX - handle_wrong_worker_handoff */
       s0 =
 	pool_elt_at_index (tsm->sessions,
 			   ed_value_get_session_index (&value0));
@@ -1157,6 +1184,7 @@ nat44_ed_out2in_fast_path_node_fn_inline (vlib_main_t * vm,
 	       */
 	      b0->error = node->errors[NAT_OUT2IN_ED_ERROR_STALE_SESSION];
 	      next[0] = NAT_NEXT_DROP;
+	      goto trace0;
 	    }
 	}
 #endif
@@ -1485,7 +1513,16 @@ nat44_ed_out2in_slow_path_node_fn_inline (vlib_main_t * vm,
       s0 = NULL;
       if (!clib_bihash_search_16_8 (&sm->out2in_ed, &kv0, &value0))
 	{
+#ifdef FLEXIWAN_FIX /* FLEXIWAN_FIX - handle_wrong_worker_handoff */
+          if (thread_index != ed_value_get_thread_index (&value0))
+            {
+              b0->error = node->errors[NAT_OUT2IN_ED_ERROR_NO_TRANSLATION];
+              next[0] = NAT_NEXT_DROP;
+              goto trace0;
+            }
+#else /* FLEXIWAN_FIX - handle_wrong_worker_handoff */
 	  ASSERT (thread_index == ed_value_get_thread_index (&value0));
+#endif /* FLEXIWAN_FIX - handle_wrong_worker_handoff */
 	  s0 =
 	    pool_elt_at_index (tsm->sessions,
 			       ed_value_get_session_index (&value0));
