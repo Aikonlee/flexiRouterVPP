@@ -23,6 +23,8 @@
  *  and applies NAT on a match.
  *  - nat_add_interface_specific_address : Support to add additional NAT
  *  addresses that bind to specific interface
+ *  - nat_session_dump_update : Adding support to dump all sessions and
+ *  include session flags and worker index data as part of the session dump
  */
 
 option version = "5.2.0";
@@ -1015,12 +1017,16 @@ define nat44_user_session_dump {
   u32 vrf_id;
 };
 
-/** ifdef FLEXIWAN_FEATURE Feature name: nat_add_interface_specific_address */
+/** ifdef FLEXIWAN_FEATURE Feature name: nat_add_interface_specific_address,
+                                         nat_session_dump_update */
 /** Add new field sw_if_index */
-/** endif FLEXIWAN_FEATURE - Feature name: nat_add_interface_specific_address*/
+/** Add new field thread_index */
+/** endif FLEXIWAN_FEATURE - Feature name: nat_add_interface_specific_address,
+                                           nat_session_dump_update */
 
 /**
-  ifdef FLEXIWAN_FEATURE Feature name: policy_nat44_1to1
+  ifdef FLEXIWAN_FEATURE Feature name: nat_add_interface_specific_address,
+                                         nat_session_dump_update
     Update flag field:
     From:
     vl_api_nat_config_flags_t flags;
@@ -1031,11 +1037,13 @@ define nat44_user_session_dump {
     To:
     u32 flags;
     @param flags - Flag value as exists in the session context
+    @param thread_index - unique index corresponding to the worker thread
 
   This helps in debugging and monitoring as the session state values are
   available as is in the session context
 
-  endif FLEXIWAN_FEATURE Feature name: policy_nat44_1to1
+  endif FLEXIWAN_FEATURE - Feature name: nat_add_interface_specific_address,
+                                           nat_session_dump_update
 */
 /** \brief NAT44 user's sessions response
     @param context - sender context, to match reply w/ request
@@ -1055,6 +1063,7 @@ define nat44_user_session_dump {
     @param ext_host_nat_port - post-NAT external host port (valid only if
                                twice-nat session)
     @param sw_if_index - unique index of the interface
+    @param thread_index - unique index corresponding to the worker thread
 */
 define nat44_user_session_details {
   u32 context;
@@ -1072,6 +1081,7 @@ define nat44_user_session_details {
   vl_api_ip4_address_t ext_host_nat_address;
   u16 ext_host_nat_port;
   u32 sw_if_index;
+  u16 thread_index;
 };
 
 /** \brief NAT44 load-balancing address and port pair
