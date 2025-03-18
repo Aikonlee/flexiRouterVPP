@@ -38,6 +38,9 @@
  *     has a direct impact to which address gets used for NAT. The change aims
  *     to make the interface address as having higher precendence over the
  *     other NAT addresses added as IP ranges.
+ *
+ *   - nat_session_dump_update : Adding support to dump all sessions and
+ *     include session flags and worker index data as part of the session dump
  */
 /**
  * @file
@@ -1389,9 +1392,15 @@ vl_api_nat44_user_dump_t_handler (vl_api_nat44_user_dump_t * mp)
   /* *INDENT-ON* */
 }
 
+#ifdef FLEXIWAN_FEATURE /* Feature name: nat_session_dump_update */
 static void
 send_nat44_user_session_details (snat_session_t * s,
+				 vl_api_registration_t * reg, u32 context,
+                                 u16 thread_index)
+#else /* Feature name: nat_session_dump_update */
+send_nat44_user_session_details (snat_session_t * s,
 				 vl_api_registration_t * reg, u32 context)
+#endif /* Feature name: nat_session_dump_update */
 {
   vl_api_nat44_user_session_details_t *rmp;
   snat_main_t *sm = &snat_main;
@@ -1450,9 +1459,12 @@ send_nat44_user_session_details (snat_session_t * s,
 	  rmp->ext_host_nat_port = s->ext_host_nat_port;
 	}
     }
-#ifdef FLEXIWAN_FEATURE /* Feature name: nat_add_interface_specific_address */
+#ifdef FLEXIWAN_FEATURE /* Feature name: nat_add_interface_specific_address,
+                                         nat_session_dump_update*/
   rmp->sw_if_index = clib_host_to_net_u32 (s->sw_if_index);
-#endif /* FLEXIWAN_FEATURE - Feature name: nat_add_interface_specific_address*/
+  rmp->thread_index = clib_host_to_net_u16 (thread_index);
+#endif /* Feature name: nat_add_interface_specific_address,
+                        nat_session_dump_update*/
 
   vl_api_send_msg (reg, (u8 *) rmp);
 }
@@ -1480,12 +1492,19 @@ vl_api_nat44_user_session_dump_t_handler (vl_api_nat44_user_session_dump_t *
   ip.src_address.as_u32 = ukey.addr.as_u32;
   ukey.fib_index = fib_table_find (FIB_PROTOCOL_IP4, ntohl (mp->vrf_id));
   key.key = ukey.as_u64;
+#ifdef FLEXIWAN_FEATURE /* Feature name: nat_session_dump_update */
+  u16 thread_index = 0;
+  if (sm->num_workers > 0)
+    thread_index = sm->worker_in2out_cb (&ip, ukey.fib_index, 0);
+  tsm = vec_elt_at_index (sm->per_thread_data, thread_index);
+#else /* Feature name: nat_session_dump_update */
   if (sm->num_workers > 0)
     tsm =
       vec_elt_at_index (sm->per_thread_data,
 			sm->worker_in2out_cb (&ip, ukey.fib_index, 0));
   else
     tsm = vec_elt_at_index (sm->per_thread_data, sm->num_workers);
+#endif /* FLEXIWAN_FEATURE - Feature name: nat_session_dump_update */
   if (!sm->endpoint_dependent)
     {
       if (clib_bihash_search_8_8 (&tsm->user_hash, &key, &value))
@@ -1503,7 +1522,11 @@ vl_api_nat44_user_session_dump_t_handler (vl_api_nat44_user_session_dump_t *
 	{
 	  s = pool_elt_at_index (tsm->sessions, session_index);
 
+#ifdef FLEXIWAN_FEATURE /* Feature name: nat_session_dump_update */
+	  send_nat44_user_session_details (s, reg, mp->context, thread_index);
+#else /* FLEXIWAN_FEATURE - Feature name: nat_session_dump_update */
 	  send_nat44_user_session_details (s, reg, mp->context);
+#endif /* FLEXIWAN_FEATURE - Feature name: nat_session_dump_update */
 
 	  elt_index = elt->next;
 	  elt = pool_elt_at_index (tsm->list_pool, elt_index);
@@ -1513,17 +1536,35 @@ vl_api_nat44_user_session_dump_t_handler (vl_api_nat44_user_session_dump_t *
   else
     {
       /* *INDENT-OFF* */
+#ifdef FLEXIWAN_FEATURE /* Feature name: nat_session_dump_update */
+      if (ukey.addr.as_u32 == 0)
+        {
+          thread_index = 0;
+          vec_foreach (tsm, sm->per_thread_data) {
+            pool_foreach (s, tsm->sessions) {
+              send_nat44_user_session_details (s, reg, mp->context,
+                                               thread_index);
+            }
+            thread_index++;
+          }
+        }
+      else
+        {
+          pool_foreach (s, tsm->sessions) {
+            if (s->in2out.addr.as_u32 == ukey.addr.as_u32)
+              send_nat44_user_session_details (s, reg, mp->context,
+                                               thread_index);
+          }
+        }
+#else /* FLEXIWAN_FEATURE - Feature name: nat_session_dump_update */
       pool_foreach (s, tsm->sessions) {
-#ifdef FLEXIWAN_FEATURE /* Feature name: nat_add_interface_specific_address */
-        if ((s->in2out.addr.as_u32 == ukey.addr.as_u32) ||
-            (ukey.addr.as_u32 == 0))
-#else /* FLEXIWAN_FEATURE - Feature name: nat_add_interface_specific_address */
         if (s->in2out.addr.as_u32 == ukey.addr.as_u32)
-#endif /* FLEXIWAN_FEATURE - Feature name: nat_add_interface_specific_address*/
           {
             send_nat44_user_session_details (s, reg, mp->context);
           }
       }
+
+#endif /* FLEXIWAN_FEATURE - Feature name: nat_session_dump_update*/
       /* *INDENT-ON* */
     }
 }
