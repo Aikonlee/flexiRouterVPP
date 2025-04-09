@@ -37,8 +37,18 @@
  *  WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
 
+/*
+ *  Copyright (C) 2025 flexiWAN Ltd.
+ *  List of fixes and changes made for FlexiWAN - denoted by FLEXIWAN_FIX
+ *  and FLEXIWAN_FEATURE flags:
+ *   - rotate_pcap_capture : Extend the 'pcap trace' command to support
+ *   the capturing of last x packets. This is made possible by making the
+ *   pcap buffer to work as a preallocated circular buffer.
+ */
+
 #include <sys/fcntl.h>
 #include <vppinfra/pcap.h>
+
 
 /**
  * @file
@@ -108,7 +118,15 @@ pcap_write (pcap_main_t * pm)
 	}
 
       pm->flags |= PCAP_MAIN_INIT_DONE;
+#ifndef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - rotate_pcap_capture */
+      /*
+       * The count of packets captured is required while writing the
+       * rotated buffers.
+       * Later in the code, it is reset to zero to ensure it does not affect
+       * other use cases.
+       */
       pm->n_packets_captured = 0;
+#endif /* FLEXIWAN_FEATURE - rotate_pcap_capture */
       pm->n_pcap_data_written = 0;
       clib_spinlock_init (&pm->lock);
 
@@ -134,6 +152,47 @@ pcap_write (pcap_main_t * pm)
 	  goto done;
 	}
     }
+
+#ifdef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - rotate_pcap_capture */
+  if (pm->circular_buffer)
+    {
+      pcap_packet_header_t *h;
+      u32 offset;
+      u32 write_count;
+      u32 written;
+      u32 bytes_to_be_written;
+      for (u32 i = 0; i < pm->n_packets_captured; i++)
+        {
+          u32 buffer_index =
+            (pm->buffer_read_index + i) % pm->n_packets_to_capture;
+          offset = (sizeof (pcap_packet_header_t) + pm->max_bytes_per_pkt) *
+            buffer_index;
+          h = (pcap_packet_header_t *)(pm->pcap_data + offset);
+          written = 0;
+          bytes_to_be_written = h->n_bytes_in_packet + sizeof(h[0]);
+          while (bytes_to_be_written > written)
+            {
+              write_count = write (pm->file_descriptor,
+                                   (pm->pcap_data + offset),
+                                   bytes_to_be_written - written);
+              if (write_count < 0 && unix_error_is_fatal (errno))
+                {
+                  error = clib_error_return_unix (0, "write `%s' errno: %d",
+                                                  pm->file_name, errno);
+                  goto done;
+                }
+              written += write_count;
+              offset += write_count;
+            }
+        }
+
+      pm->n_pcap_data_written = 0;
+      pm->buffer_read_index = 0;
+      pm->buffer_write_index = 0;
+      goto done;
+    }
+  pm->n_packets_captured = 0;
+#endif /* FLEXIWAN_FEATURE - rotate_pcap_capture */
 
   while (vec_len (pm->pcap_data) > pm->n_pcap_data_written)
     {

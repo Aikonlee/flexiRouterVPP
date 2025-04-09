@@ -41,6 +41,9 @@
  *  Copyright (C) 2023 flexiWAN Ltd.
  *  List of features made for FlexiWAN (denoted by FLEXIWAN_FEATURE flag):
  *   - configurable suppression of the interface exposure to the VPPSB (no-vppsb flag)
+ *   - rotate_pcap_capture : Extend the 'pcap trace' command to support
+ *   the capturing of last x packets. This is made possible by making the
+ *   pcap buffer to work as a preallocated circular buffer.
  */
 
 #ifndef included_vnet_interface_h
@@ -967,6 +970,9 @@ typedef struct
   u8 drop_enable;
   u8 preallocate_data;
   u8 free_data;
+#ifdef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - rotate_pcap_capture */
+  u8 circular_buffer;
+#endif /* FLEXIWAN_FEATURE - rotate_pcap_capture */
   u32 sw_if_index;
   int filter;
 } vnet_pcap_dispatch_trace_args_t;
