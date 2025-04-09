@@ -37,6 +37,16 @@
  *  WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
 
+/*
+ *  Copyright (C) 2025 flexiWAN Ltd.
+ *  List of fixes and changes made for FlexiWAN - denoted by FLEXIWAN_FIX
+ *  and FLEXIWAN_FEATURE flags:
+ *   - rotate_pcap_capture : Extend the 'pcap trace' command to support
+ *   the capturing of last x packets. This is made possible by making the
+ *   pcap buffer to work as a preallocated circular buffer.
+ */
+
+
 /**
  * @file
  * @brief Interface CLI.
@@ -2075,6 +2085,19 @@ vnet_pcap_dispatch_trace_configure (vnet_pcap_dispatch_trace_args_t * a)
       pm->file_name = (char *) a->filename;
       pm->n_packets_captured = 0;
       pm->packet_type = PCAP_PACKET_TYPE_ethernet;
+
+#ifdef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - rotate_pcap_capture */
+      pm->max_bytes_per_pkt = a->max_bytes_per_pkt;
+      pm->circular_buffer = a->circular_buffer;
+      pm->buffer_read_index = 0;
+      pm->buffer_write_index = 0;
+      /*
+       * To enable rotation,the buffers need to be circular and of fixed length
+       */
+      if (a->circular_buffer)
+        a->preallocate_data = 1;
+#endif /* FLEXIWAN_FEATURE - rotate_pcap_capture */
+
       /* Preallocate the data vector? */
       if (a->preallocate_data)
 	{
@@ -2104,12 +2127,27 @@ vnet_pcap_dispatch_trace_configure (vnet_pcap_dispatch_trace_args_t * a)
       if (pm->n_packets_captured)
 	{
 	  clib_error_t *error;
+#ifndef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - rotate_pcap_capture */
+          /*
+           * The count of total packets to capture is required while processing
+           * pcap_write function - specifically in the flow of rotated buffers.
+           * This code is moved a few lines below to ensure the other existing
+           * use cases are maintained as is.
+           */
 	  pm->n_packets_to_capture = pm->n_packets_captured;
+#endif /* FLEXIWAN_FEATURE - rotate_pcap_capture */
 	  vlib_cli_output (vm, "Write %d packets to %s, and stop capture...",
 			   pm->n_packets_captured, pm->file_name);
 	  error = pcap_write (pm);
 	  if (pm->flags & PCAP_MAIN_INIT_DONE)
 	    pcap_close (pm);
+#ifdef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - rotate_pcap_capture */
+          /*
+           * Retaining the original code flow
+           */
+	  pm->n_packets_to_capture = pm->n_packets_captured;
+#endif /* FLEXIWAN_FEATURE - rotate_pcap_capture */
+
 	  /* Report I/O errors... */
 	  if (error)
 	    {
@@ -2147,6 +2185,9 @@ pcap_trace_command_fn (vlib_main_t * vm,
   int filter = 0;
   int free_data = 0;
   u32 sw_if_index = 0;		/* default: any interface */
+#ifdef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - rotate_pcap_capture */
+  u8 circular_buffer = 0;
+#endif /* FLEXIWAN_FEATURE - rotate_pcap_capture */
 
   /* Get a line of input. */
   if (!unformat_user (input, unformat_line_input, line_input))
@@ -2190,6 +2231,10 @@ pcap_trace_command_fn (vlib_main_t * vm,
 	sw_if_index = 0;
       else if (unformat (line_input, "filter"))
 	filter = 1;
+#ifdef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - rotate_pcap_capture */
+      else if (unformat (line_input, "circular-buffer"))
+	circular_buffer = 1;
+#endif /* FLEXIWAN_FEATURE - rotate_pcap_capture */
       else
 	{
 	  return clib_error_return (0, "unknown input `%U'",
@@ -2211,6 +2256,9 @@ pcap_trace_command_fn (vlib_main_t * vm,
   a->sw_if_index = sw_if_index;
   a->filter = filter;
   a->max_bytes_per_pkt = max_bytes_per_pkt;
+#ifdef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - rotate_pcap_capture */
+  a->circular_buffer = circular_buffer;
+#endif /* FLEXIWAN_FEATURE - rotate_pcap_capture */
 
   rv = vnet_pcap_dispatch_trace_configure (a);
 
@@ -2326,6 +2374,16 @@ pcap_trace_command_fn (vlib_main_t * vm,
 ?*/
 /* *INDENT-OFF* */
 
+#ifdef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - rotate_pcap_capture */
+VLIB_CLI_COMMAND (pcap_tx_trace_command, static) = {
+    .path = "pcap trace",
+    .short_help =
+    "pcap trace [rx] [tx] [drop] [off] [max <nn>] [intfc <interface>|any]\n"
+    "           [file <name>] [status] [max-bytes-per-pkt <nnnn>][filter]\n"
+    "           [preallocate-data][free-data][circular-buffer]",
+    .function = pcap_trace_command_fn,
+};
+#else /* FLEXIWAN_FEATURE - rotate_pcap_capture */
 VLIB_CLI_COMMAND (pcap_tx_trace_command, static) = {
     .path = "pcap trace",
     .short_help =
@@ -2334,6 +2392,8 @@ VLIB_CLI_COMMAND (pcap_tx_trace_command, static) = {
     "           [preallocate-data][free-data]",
     .function = pcap_trace_command_fn,
 };
+#endif /* FLEXIWAN_FEATURE - rotate_pcap_capture */
+
 /* *INDENT-ON* */
 
 /*

@@ -13,6 +13,15 @@
  * limitations under the License.
  */
 
+/*
+ *  Copyright (C) 2021 flexiWAN Ltd.
+ *  List of fixes and changes made for FlexiWAN - denoted by FLEXIWAN_FIX
+ *  and FLEXIWAN_FEATURE flags:
+ *   - rotate_pcap_capture : Extend the 'pcap trace' command to support
+ *   the capturing of last x packets. This is made possible by making the
+ *   pcap buffer to work as a preallocated circular buffer.
+ */
+
 #ifndef included_vppinfra_pcap_funcs_h
 #define included_vppinfra_pcap_funcs_h
 
@@ -25,6 +34,80 @@ clib_error_t *pcap_read (pcap_main_t * pm);
 
 /** Close the file created by pcap_write function. */
 clib_error_t *pcap_close (pcap_main_t * pm);
+
+
+#ifdef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - rotate_pcap_capture */
+/**
+ * @brief Add packet to the circular pcap buffer
+ *
+ * @param *pm - pcap_main_t
+ * @param time_now - f64
+ * @param n_bytes_in_trace - u32
+ * @param n_bytes_in_packet - u32
+ *
+ * @return Packet Data
+ *
+ */
+static inline void *
+pcap_add_packet_rotate (pcap_main_t * pm, u32 index, f64 time_now,
+                        u32 n_bytes_in_trace, u32 n_bytes_in_packet)
+{
+  pcap_packet_header_t *h;
+  uint32_t offset = (sizeof (h[0]) + pm->max_bytes_per_pkt) * index;
+  h = (pcap_packet_header_t *)(pm->pcap_data + offset);
+
+  h->time_in_sec = time_now;
+  h->time_in_usec = 1e6 * (time_now - h->time_in_sec);
+  h->n_packet_bytes_stored_in_file = n_bytes_in_trace;
+  h->n_bytes_in_packet = n_bytes_in_packet;
+  pm->n_packets_captured++;
+  if (pm->n_packets_captured > pm->n_packets_to_capture)
+    pm->n_packets_captured = pm->n_packets_to_capture;
+  return h->data;
+}
+
+/**
+ * @brief Add buffer (vlib_buffer_t) to the circular pcap trace
+ *
+ * @param *pm - pcap_main_t
+ * @param *vm - vlib_main_t
+ * @param buffer_index - u32
+ *
+ */
+static inline void
+pcap_add_buffer_rotate (pcap_main_t * pm,
+                        struct vlib_main_t *vm, u32 buffer_index)
+{
+  vlib_buffer_t *b = vlib_get_buffer (vm, buffer_index);
+  u32 n = vlib_buffer_length_in_chain (vm, b);
+  i32 n_left = clib_min (pm->max_bytes_per_pkt, n);
+  f64 time_now = vlib_time_now (vm);
+  void *d;
+
+  clib_spinlock_lock_if_init (&pm->lock);
+  if (pm->n_packets_captured == pm->n_packets_to_capture)
+    pm->buffer_read_index =
+      (pm->buffer_read_index + 1) % pm->n_packets_to_capture;
+
+  d = pcap_add_packet_rotate (pm, pm->buffer_write_index, time_now, n_left, n);
+  while (1)
+    {
+      u32 copy_length = clib_min ((u32) n_left, b->current_length);
+      clib_memcpy_fast (d, b->data + b->current_data, copy_length);
+
+      n_left -= b->current_length;
+      if (n_left <= 0)
+        break;
+      d += b->current_length;
+      ASSERT (b->flags & VLIB_BUFFER_NEXT_PRESENT);
+      b = vlib_get_buffer (vm, b->next_buffer);
+    }
+  pm->buffer_write_index =
+    (pm->buffer_write_index + 1) % pm->n_packets_to_capture;
+
+  clib_spinlock_unlock_if_init (&pm->lock);
+}
+#endif /* FLEXIWAN_FEATURE - rotate_pcap_capture */
 
 /**
  * @brief Add packet
@@ -73,6 +156,14 @@ pcap_add_buffer (pcap_main_t * pm,
   i32 n_left = clib_min (n_bytes_in_trace, n);
   f64 time_now = vlib_time_now (vm);
   void *d;
+
+#ifdef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - rotate_pcap_capture */
+  if (pm->circular_buffer)
+    {
+      pcap_add_buffer_rotate (pm, vm, buffer_index);
+      return;
+    }
+#endif /* FLEXIWAN_FEATURE - rotate_pcap_capture */
 
   if (PREDICT_TRUE (pm->n_packets_captured < pm->n_packets_to_capture))
     {
