@@ -36,6 +36,16 @@
  *  OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
  *  WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
+
+/*
+ *  Copyright (C) 2025 flexiWAN Ltd.
+ *  List of fixes and changes made for FlexiWAN - denoted by FLEXIWAN_FIX
+ *  and FLEXIWAN_FEATURE flags:
+ *   - rotate_pcap_capture : Extend the 'pcap trace' command to support
+ *   the capturing of last x packets. This is made possible by making the
+ *   pcap buffer to work as a preallocated circular buffer.
+ */
+
 /**
  * @file
  * @brief PCAP utility definitions
@@ -163,6 +173,13 @@ typedef struct
 
   /** Number of packets to capture. */
   u32 n_packets_to_capture;
+
+#ifdef FLEXIWAN_FEATURE /* FLEXIWAN_FEATURE - rotate_pcap_capture */
+  u8 circular_buffer;
+  u32 buffer_read_index;
+  u32 buffer_write_index;
+  u32 max_bytes_per_pkt;
+#endif /* FLEXIWAN_FEATURE - rotate_pcap_capture */
 
   /** Packet type */
   pcap_packet_type_t packet_type;
