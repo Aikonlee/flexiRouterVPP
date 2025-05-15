@@ -2489,8 +2489,12 @@ vl_api_acl_get_counters_t_handler (vl_api_acl_get_counters_t * mp)
 
   for (u32 i = 0; i < count; i++)
     {
-      vlib_get_combined_counter (&am->combined_acl_counters[i], 0, &result);
-      rmp->matches[i] = clib_host_to_net_u64 (result.packets);
+      for (u32 j = 0; j < vec_len (am->acls[i].rules); j++)
+        {
+          vlib_get_combined_counter
+            (&am->combined_acl_counters[i], j, &result);
+          rmp->matches[i] += clib_host_to_net_u64 (result.packets);
+        }
     }
   acl_plugin_counter_unlock (am);
 
