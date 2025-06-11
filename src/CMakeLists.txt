@@ -51,6 +51,8 @@ set(CMAKE_C_COMPILER_TARGET ${CMAKE_SYSTEM_PROCESSOR}-linux-gnu)
 ##############################################################################
 check_c_compiler_flag("-Wno-address-of-packed-member"
 		      compiler_flag_no_address_of_packed_member)
+check_c_compiler_flag("-Wno-misleading-indentation"
+		      compiler_flag_no_misleading_indentation)
 set(VPP_RUNTIME_DIR "bin" CACHE STRING "Relative runtime directory path")
 set(VPP_LIBRARY_DIR "lib" CACHE STRING "Relative library directory path")
 
@@ -63,6 +65,10 @@ endif()
 
 if (compiler_flag_no_address_of_packed_member)
   set(CMAKE_C_FLAGS "-Wno-address-of-packed-member ${CMAKE_C_FLAGS}")
+endif()
+
+if (compiler_flag_no_address_of_packed_member)
+  set(CMAKE_C_FLAGS "-Wno-misleading-indentation ${CMAKE_C_FLAGS}")
 endif()
 
 # release

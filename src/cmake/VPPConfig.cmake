@@ -33,6 +33,11 @@ if (compiler_flag_no_address_of_packed_member)
   add_definitions(-Wno-address-of-packed-member)
 endif()
 
+check_c_compiler_flag("-Wno-misleading-indentation" compiler_flag_no_misleading_indentation)
+if (compiler_flag_no_misleading_indentation)
+  add_definitions(-Wno-misleading-indentation)
+endif()
+
 set(VPP_RUNTIME_DIR "bin" CACHE STRING "Relative runtime directory path")
 set(VPP_LIBRARY_DIR "lib" CACHE STRING "Relative library directory path")
 

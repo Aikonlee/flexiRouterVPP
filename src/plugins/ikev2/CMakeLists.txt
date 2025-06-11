@@ -13,6 +13,7 @@
 
 add_definitions (-DWITH_LIBSSL=1)
 include_directories(${OPENSSL_INCLUDE_DIR})
+add_compile_definitions(OPENSSL_SUPPRESS_DEPRECATED)
 
 add_vpp_plugin(ikev2
   SOURCES

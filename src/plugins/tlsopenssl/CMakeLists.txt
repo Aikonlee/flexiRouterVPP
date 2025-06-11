@@ -14,6 +14,7 @@
 include (CheckFunctionExists)
 if(OPENSSL_FOUND)
   include_directories(${OPENSSL_INCLUDE_DIR})
+  add_compile_definitions(OPENSSL_SUPPRESS_DEPRECATED)
   add_vpp_plugin(tlsopenssl
     SOURCES
     tls_openssl.c

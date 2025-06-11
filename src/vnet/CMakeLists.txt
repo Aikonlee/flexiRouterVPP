@@ -13,6 +13,7 @@
 
 add_definitions (-DWITH_LIBSSL=1)
 include_directories(${OPENSSL_INCLUDE_DIR})
+add_compile_definitions(OPENSSL_SUPPRESS_DEPRECATED)
 
 unset(VNET_SOURCES)
 unset(VNET_HEADERS)
