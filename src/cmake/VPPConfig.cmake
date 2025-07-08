@@ -38,32 +38,24 @@ if (compiler_flag_no_misleading_indentation)
   add_definitions(-Wno-misleading-indentation)
 endif()
 
-check_c_compiler_flag("-Wno-error=array-bounds"
-		      compiler_flag_no_error_array_bounds)
-
+check_c_compiler_flag("-Wno-error=array-bounds" compiler_flag_no_error_array_bounds)
 if (compiler_flag_no_error_array_bounds)
-  set(CMAKE_C_FLAGS "-Wno-error=array-bounds ${CMAKE_C_FLAGS}")
+  add_definitions(-Wno-error=array-bounds)
 endif()
 
-check_c_compiler_flag("-Wno-error=nonnull"
-		      compiler_flag_no_error_nonnull)
-
+check_c_compiler_flag("-Wno-error=nonnull" compiler_flag_no_error_nonnull)
 if (compiler_flag_no_error_nonnull)
-  set(CMAKE_C_FLAGS "-Wno-error=nonnull ${CMAKE_C_FLAGS}")
+  add_definitions(-Wno-error=nonnull)
 endif()
 
-check_c_compiler_flag("-Wno-stringop-overflow"
-		      compiler_flag_no_stringop_overflow)
-
+check_c_compiler_flag("-Wno-stringop-overflow" compiler_flag_no_stringop_overflow)
 if (compiler_flag_no_stringop_overflow)
-  set(CMAKE_C_FLAGS "-Wno-stringop-overflow ${CMAKE_C_FLAGS}")
+  add_definitions(-Wno-stringop-overflow)
 endif()
 
-check_c_compiler_flag("-Wno-maybe-uninitialized"
-		      compiler_flag_no_maybe_uninitialized)
-
+check_c_compiler_flag("-Wno-maybe-uninitialized" compiler_flag_no_maybe_uninitialized)
 if (compiler_flag_no_maybe_uninitialized)
-  set(CMAKE_C_FLAGS "-Wno-maybe-uninitialized ${CMAKE_C_FLAGS}")
+  add_definitions(-Wno-maybe-uninitialized)
 endif()
 
 set(VPP_RUNTIME_DIR "bin" CACHE STRING "Relative runtime directory path")
