@@ -53,6 +53,37 @@ check_c_compiler_flag("-Wno-address-of-packed-member"
 		      compiler_flag_no_address_of_packed_member)
 check_c_compiler_flag("-Wno-misleading-indentation"
 		      compiler_flag_no_misleading_indentation)
+
+check_c_compiler_flag("-Wno-error=array-bounds"
+		      compiler_flag_no_error_array_bounds)
+
+if (compiler_flag_no_error_array_bounds)
+  set(CMAKE_C_FLAGS "-Wno-error=array-bounds ${CMAKE_C_FLAGS}")
+endif()
+
+
+check_c_compiler_flag("-Wno-error=nonnull"
+		      compiler_flag_no_error_nonnull)
+
+if (compiler_flag_no_error_nonnull)
+  set(CMAKE_C_FLAGS "-Wno-error=nonnull ${CMAKE_C_FLAGS}")
+endif()
+
+check_c_compiler_flag("-Wno-stringop-overflow"
+		      compiler_flag_no_stringop_overflow)
+
+if (compiler_flag_no_stringop_overflow)
+  set(CMAKE_C_FLAGS "-Wno-stringop-overflow ${CMAKE_C_FLAGS}")
+endif()
+
+check_c_compiler_flag("-Wno-maybe-uninitialized"
+		      compiler_flag_no_maybe_uninitialized)
+
+if (compiler_flag_no_maybe_uninitialized)
+  set(CMAKE_C_FLAGS "-Wno-maybe-uninitialized ${CMAKE_C_FLAGS}")
+endif()
+
+
 set(VPP_RUNTIME_DIR "bin" CACHE STRING "Relative runtime directory path")
 set(VPP_LIBRARY_DIR "lib" CACHE STRING "Relative library directory path")
 
@@ -67,7 +98,7 @@ if (compiler_flag_no_address_of_packed_member)
   set(CMAKE_C_FLAGS "-Wno-address-of-packed-member ${CMAKE_C_FLAGS}")
 endif()
 
-if (compiler_flag_no_address_of_packed_member)
+if (compiler_flag_no_misleading_indentation)
   set(CMAKE_C_FLAGS "-Wno-misleading-indentation ${CMAKE_C_FLAGS}")
 endif()
 

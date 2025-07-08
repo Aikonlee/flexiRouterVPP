@@ -38,6 +38,34 @@ if (compiler_flag_no_misleading_indentation)
   add_definitions(-Wno-misleading-indentation)
 endif()
 
+check_c_compiler_flag("-Wno-error=array-bounds"
+		      compiler_flag_no_error_array_bounds)
+
+if (compiler_flag_no_error_array_bounds)
+  set(CMAKE_C_FLAGS "-Wno-error=array-bounds ${CMAKE_C_FLAGS}")
+endif()
+
+check_c_compiler_flag("-Wno-error=nonnull"
+		      compiler_flag_no_error_nonnull)
+
+if (compiler_flag_no_error_nonnull)
+  set(CMAKE_C_FLAGS "-Wno-error=nonnull ${CMAKE_C_FLAGS}")
+endif()
+
+check_c_compiler_flag("-Wno-stringop-overflow"
+		      compiler_flag_no_stringop_overflow)
+
+if (compiler_flag_no_stringop_overflow)
+  set(CMAKE_C_FLAGS "-Wno-stringop-overflow ${CMAKE_C_FLAGS}")
+endif()
+
+check_c_compiler_flag("-Wno-maybe-uninitialized"
+		      compiler_flag_no_maybe_uninitialized)
+
+if (compiler_flag_no_maybe_uninitialized)
+  set(CMAKE_C_FLAGS "-Wno-maybe-uninitialized ${CMAKE_C_FLAGS}")
+endif()
+
 set(VPP_RUNTIME_DIR "bin" CACHE STRING "Relative runtime directory path")
 set(VPP_LIBRARY_DIR "lib" CACHE STRING "Relative library directory path")
 
