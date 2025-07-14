@@ -33,6 +33,11 @@ if (compiler_flag_no_address_of_packed_member)
   add_definitions(-Wno-address-of-packed-member)
 endif()
 
+check_c_compiler_flag("-Wno-lto" compiler_flag_no_lto)
+if (compiler_flag_no_lto)
+  add_definitions(-Wno-lto)
+endif()
+
 check_c_compiler_flag("-Wno-misleading-indentation" compiler_flag_no_misleading_indentation)
 if (compiler_flag_no_misleading_indentation)
   add_definitions(-Wno-misleading-indentation)
