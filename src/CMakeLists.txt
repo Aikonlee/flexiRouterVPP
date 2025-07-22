@@ -66,11 +66,6 @@ if (compiler_flag_no_address_of_packed_member)
   set(CMAKE_C_FLAGS "-Wno-address-of-packed-member ${CMAKE_C_FLAGS}")
 endif()
 
-check_c_compiler_flag("-Wno-lto" compiler_flag_no_lto)
-if (compiler_flag_no_lto)
-  set(CMAKE_C_FLAGS "-Wno-lto ${CMAKE_C_FLAGS}")
-endif()
-
 check_c_compiler_flag("-Wno-misleading-indentation" compiler_flag_no_misleading_indentation)
 if (compiler_flag_no_misleading_indentation)
   set(CMAKE_C_FLAGS "-Wno-misleading-indentation ${CMAKE_C_FLAGS}")
