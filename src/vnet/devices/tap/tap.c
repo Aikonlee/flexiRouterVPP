@@ -58,7 +58,7 @@ tap_main_t tap_main;
       goto error; \
     }
 
-VNET_HW_INTERFACE_CLASS (tun_device_hw_interface_class, static) = {
+VNET_HW_INTERFACE_CLASS (tun_device_hw_interface_class) = {
   .name = "tun-device",
   .flags = VNET_HW_INTERFACE_CLASS_FLAG_P2P,
   .tx_hash_fn_type = VNET_HASH_FN_TYPE_IP,
