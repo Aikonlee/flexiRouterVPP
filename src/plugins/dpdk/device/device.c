@@ -511,9 +511,11 @@ dpdk_interface_admin_up_down (vnet_main_t * vnm, u32 hw_if_index, u32 flags)
     {
       if ((xd->flags & DPDK_DEVICE_FLAG_ADMIN_UP) == 0)
 	{
+	  clib_error_free (xd->errors);
 	  dpdk_device_start (xd);
 	  if (vec_len (xd->errors))
-	    return clib_error_create ("Interface start failed");
+	    return clib_error_create ("Interface start failed: %U",
+				      format_dpdk_device_errors, xd);
 	  xd->flags |= DPDK_DEVICE_FLAG_ADMIN_UP;
 	  f64 now = vlib_time_now (vlib_get_main ());
 	  dpdk_update_counters (xd, now);

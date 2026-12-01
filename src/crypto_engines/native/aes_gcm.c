@@ -141,6 +141,11 @@ foreach_aes_gcm_handler_type;
 static int
 probe ()
 {
+#if defined(__x86_64__)
+  /* All x86 variants use AES-NI for key expansion. */
+  if (!clib_cpu_supports_aes ())
+    return -1;
+#endif
 #if defined(__VAES__) && defined(__AVX512F__)
   if (clib_cpu_supports_vpclmulqdq () && clib_cpu_supports_vaes () &&
       clib_cpu_supports_avx512f ())
@@ -155,7 +160,7 @@ probe ()
   if (clib_cpu_supports_pclmulqdq () && clib_cpu_supports_avx2 ())
     return 20;
 #elif __AES__
-  if (clib_cpu_supports_pclmulqdq () && clib_cpu_supports_aes ())
+  if (clib_cpu_supports_pclmulqdq ())
     return 10;
 #elif __aarch64__
   if (clib_cpu_supports_aarch64_aes ())

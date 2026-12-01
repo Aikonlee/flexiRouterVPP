@@ -601,6 +601,14 @@ dpdk_lib_init (dpdk_main_t * dm)
       if (devconf->disable_rxq_int)
 	xd->conf.enable_rxq_int = 0;
 
+      /* The igb PMD programs MSI-X for RX queue interrupts on I211.
+       * uio_pci_generic exposes legacy INTx only. Poll RX on this pairing.
+       */
+      struct rte_pci_device *pci = dpdk_get_pci_device (&di);
+      if (pci && pci->id.vendor_id == 0x8086 && pci->id.device_id == 0x1539 &&
+	  pci->kdrv == RTE_PCI_KDRV_UIO_GENERIC)
+	xd->conf.enable_rxq_int = 0;
+
       dpdk_device_setup (xd);
 
       /* rss queues should be configured after dpdk_device_setup() */

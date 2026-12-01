@@ -1,0 +1,73 @@
+--- a/scripts/01b-build-vpp-debs.sh
++++ b/scripts/01b-build-vpp-debs.sh
+@@ -89,7 +89,7 @@
+   exit 1
+ fi
+ 
+-plugin_check=$(mktemp -d)
++plugin_check=$(mktemp -d "$WORK_DIR/vpp-package-check.XXXXXX")
+ mkdir -p "$plugin_check/vpp" "$plugin_check/core"
+ dpkg-deb -x "${vpp_debs[0]}" "$plugin_check/vpp"
+ dpkg-deb -x "${core_debs[0]}" "$plugin_check/core"
+@@ -194,6 +194,25 @@
+   exit 1
+ fi
+ 
++# Gate 4: the matching crypto package must contain a loadable OpenSSL engine.
++crypto_debs=("$DEB_DIR"/vpp-crypto-engines_*.deb)
++if (( ${#crypto_debs[@]} != 1 )); then
++  echo '[01b-build-vpp] ERROR: Expected one vpp-crypto-engines package.' >&2
++  exit 1
++fi
++if [[ "$(dpkg-deb -f "${crypto_debs[0]}" Version)" != "$(dpkg-deb -f "${vpp_debs[0]}" Version)" ]]; then
++  echo '[01b-build-vpp] ERROR: VPP and crypto engine package versions differ.' >&2
++  exit 1
++fi
++dpkg-deb -x "${crypto_debs[0]}" "$plugin_check/crypto"
++openssl_engine=$(find "$plugin_check/crypto" -type f -path '*/vpp_crypto_engines/openssl_crypto_engine.so' -print -quit)
++if [[ -z "$openssl_engine" ]] ||
++   ! nm -D --defined-only "$openssl_engine" | awk '$NF == "__vnet_crypto_engine" { found = 1 } END { exit !found }' ||
++   ! readelf -d "$openssl_engine" | awk '/\(NEEDED\).*\[libcrypto\.so\.3\]/ { found = 1 } END { exit !found }'; then
++  echo '[01b-build-vpp] ERROR: Missing OpenSSL crypto engine registration or libcrypto dependency.' >&2
++  exit 1
++fi
++
+ echo "[01b-build-vpp] Build gates passed. Checked artifact SHA256 checksums:"
+ sha256sum "$api_json" "$router_so" "$router_real" "${vpp_debs[0]}" "${core_debs[0]}"
+ 
+--- a/scripts/02-build-rootfs.sh
++++ b/scripts/02-build-rootfs.sh
+@@ -75,6 +75,11 @@
+ # shellcheck disable=SC2086
+ apt-get install -y --no-install-recommends $PACKAGES
+ 
++# WAN monitoring binds probes to an interface and uses record-route.
++fping_bin=$(command -v fping)
++setcap cap_net_raw=ep "$fping_bin"
++[[ "$(getcap "$fping_bin")" == "$fping_bin cap_net_raw=ep" ]]
++
+ # Right-click in a serial terminal must paste, not start Visual mode.
+ # defaults.vim sets mouse=a after vimrc.local unless this skip is set.
+ mkdir -p /etc/vim /etc/skel /root
+@@ -180,6 +185,10 @@
+     echo '[02-build-rootfs] ERROR: Missing flexiRouterSB router_plugin.so; TAP injection is required.' >&2
+     exit 1
+   fi
++  if ! find "$ROOTFS/usr/lib" -type f -path '*/vpp_crypto_engines/openssl_crypto_engine.so' -print -quit | grep -q .; then
++    echo '[02-build-rootfs] ERROR: Missing OpenSSL software crypto engine.' >&2
++    exit 1
++  fi
+   chroot "$ROOTFS" /bin/bash -euo pipefail -c "python3 -c 'import vpp_papi; print(vpp_papi.__file__)'"
+ else
+   echo "[02-build-rootfs] ERROR: cache/packages has no VPP .deb files. Production ISO requires them." >&2
+--- a/config/target-packages.list
++++ b/config/target-packages.list
+@@ -27,6 +27,8 @@
+ pppoe
+ iptables
+ iputils-ping
++fping
++libcap2-bin
+ python3
+ python3-venv
+ python3-pip

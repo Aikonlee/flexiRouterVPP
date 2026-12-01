@@ -48,10 +48,12 @@ static struct
 void
 dpdk_device_error (dpdk_device_t * xd, char *str, int rv)
 {
-  dpdk_log_err ("Interface %U error %d: %s", format_dpdk_device_name,
-		xd->device_index, rv, rte_strerror (rv));
+  const char *reason = rte_strerror (rv < 0 ? -rv : rv);
+
+  dpdk_log_err ("Interface %U: %s failed (%d): %s",
+		format_dpdk_device_name, xd->device_index, str, rv, reason);
   xd->errors = clib_error_return (xd->errors, "%s[port:%d, errno:%d]: %s",
-				  str, xd->port_id, rv, rte_strerror (rv));
+				  str, xd->port_id, rv, reason);
 }
 
 void
@@ -83,7 +85,10 @@ dpdk_device_setup (dpdk_device_t * xd)
 
   rv = rte_eth_dev_info_get (xd->port_id, &dev_info);
   if (rv)
-    dpdk_device_error (xd, "rte_eth_dev_info_get", rv);
+    {
+      dpdk_device_error (xd, "rte_eth_dev_info_get", rv);
+      goto error;
+    }
 
   dpdk_log_debug ("[%u] configuring device %U", xd->port_id,
 		  format_dpdk_rte_device, dev_info.device);
@@ -192,6 +197,12 @@ retry:
       conf.intr_conf.rxq = 0;
       goto retry;
     }
+  if (rv < 0)
+    {
+      dpdk_device_error (xd, "rte_eth_dev_configure", rv);
+      goto error;
+    }
+  xd->conf.enable_rxq_int = conf.intr_conf.rxq;
 
 #if RTE_VERSION < RTE_VERSION_NUM(21, 11, 0, 0)
   rte_eth_dev_set_mtu (xd->port_id,
@@ -285,11 +296,15 @@ retry:
   xd->enabled_rx_off = rxo;
   xd->enabled_tx_off = txo;
 
-  if (xd->flags & DPDK_DEVICE_FLAG_ADMIN_UP)
-    dpdk_device_start (xd);
-
   if (vec_len (xd->errors))
     goto error;
+
+  if (xd->flags & DPDK_DEVICE_FLAG_ADMIN_UP)
+    {
+      dpdk_device_start (xd);
+      if (vec_len (xd->errors))
+	goto error;
+    }
 
   return;
 

@@ -83,6 +83,11 @@ foreach_aes_ctr_handler_type;
 static int
 probe ()
 {
+#if defined(__x86_64__)
+  /* All x86 variants use AES-NI for key expansion. */
+  if (!clib_cpu_supports_aes ())
+    return -1;
+#endif
 #if defined(__VAES__) && defined(__AVX512F__)
   if (clib_cpu_supports_vaes () && clib_cpu_supports_avx512f ())
     return 50;
@@ -96,8 +101,7 @@ probe ()
   if (clib_cpu_supports_avx2 ())
     return 20;
 #elif __AES__
-  if (clib_cpu_supports_aes ())
-    return 10;
+  return 10;
 #elif __aarch64__
   if (clib_cpu_supports_aarch64_aes ())
     return 10;
