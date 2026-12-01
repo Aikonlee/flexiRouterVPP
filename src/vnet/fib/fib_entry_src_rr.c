@@ -36,11 +36,27 @@ fib_entry_src_rr_resolve_via_connected (fib_entry_src_t *src,
 					const fib_entry_t *fib_entry,
 					const fib_entry_t *cover)
 {
+    u32 sw_if_index = fib_entry_get_resolving_interface(
+                        fib_entry_get_index(cover));
+
+    /*
+     * Path removal can leave the cover marked attached while its
+     * remaining forwarding has no resolving interface. In that case,
+     * inherit its forwarding instead of creating a recursive path
+     * with an invalid FIB index. An invalid interface would classify
+     * the path as recursive and pass ~0 to fib_table_lock(). The caller
+     * locks the inherited path-list as it does for a non-attached cover.
+     */
+    if (INDEX_INVALID == sw_if_index)
+    {
+        fib_entry_src_rr_use_covers_pl(src, fib_entry, cover);
+        return;
+    }
+
     const fib_route_path_t path = {
 	.frp_proto = fib_proto_to_dpo(fib_entry->fe_prefix.fp_proto),
 	.frp_addr = fib_entry->fe_prefix.fp_addr,
-	.frp_sw_if_index = fib_entry_get_resolving_interface(
-	                       fib_entry_get_index(cover)),
+	.frp_sw_if_index = sw_if_index,
 	.frp_fib_index = ~0,
 	.frp_weight = 1,
     };
