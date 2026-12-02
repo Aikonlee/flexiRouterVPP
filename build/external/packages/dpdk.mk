@@ -11,7 +11,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-DPDK_PKTMBUF_HEADROOM        ?= 128
+DPDK_PKTMBUF_HEADROOM        ?= 256
 DPDK_USE_LIBBSD              ?= n
 DPDK_DEBUG                   ?= n
 DPDK_TAP_PMD                 ?= n
@@ -147,21 +147,6 @@ ifeq ($(shell uname), FreeBSD)
 SED=gsed
 endif
 
-HASH := \#
-# post-meson-setup snippet to alter rte_build_config.h
-define dpdk_config
-if grep -q RTE_$(1) $(dpdk_src_dir)/config/rte_config.h ; then	\
-$(SED) -i -e 's/$(HASH)define RTE_$(1).*/$(HASH)define RTE_$(1) $(DPDK_$(1))/' \
-	$(dpdk_src_dir)/config/rte_config.h; \
-elif grep -q RTE_$(1) $(dpdk_build_dir)/rte_build_config.h ; then \
-$(SED) -i -e 's/$(HASH)define RTE_$(1).*/$(HASH)define RTE_$(1) $(DPDK_$(1))/' \
-	$(dpdk_build_dir)/rte_build_config.h; \
-else \
-echo '$(HASH)define RTE_$(1) $(DPDK_$(1))' \
-	>> $(dpdk_build_dir)/rte_build_config.h ; \
-fi
-endef
-
 define dpdk_config_def
 if [[ "$(DPDK_$(1))" == "y" ]]; then \
     if ! grep -q "RTE_$(1)" $(dpdk_build_dir)/rte_build_config.h \
@@ -180,6 +165,7 @@ DPDK_MESON_ARGS = \
 	--libdir lib \
 	--prefix $(dpdk_install_dir) \
 	-Dtests=false \
+	-Dpkt_mbuf_headroom=$(DPDK_PKTMBUF_HEADROOM) \
 	-Denable_driver_sdk=true \
 	"-Ddisable_drivers=$(DPDK_DRIVERS_DISABLED)" \
 	"-Ddisable_libs=$(DPDK_LIBS_DISABLED)" \
@@ -207,8 +193,6 @@ define dpdk_config_cmds
 			| tee $(dpdk_config_log) && \
 	deactivate && \
 	echo "DPDK post meson configuration" && \
-	echo "Altering rte_build_config.h" && \
-	$(call dpdk_config,PKTMBUF_HEADROOM) && \
 	$(call dpdk_config_def,USE_LIBBSD)
 endef
 
@@ -219,14 +203,14 @@ endif
 define dpdk_build_cmds
 	cd $(dpdk_build_dir) && \
 	source ../dpdk-meson-venv/bin/activate && \
-	meson compile $(DPDK_VERBOSE_BUILD) -C . | tee $(dpdk_build_log) && \
+	PKG_CONFIG_PATH=$(dpdk_install_dir)/lib/pkgconfig meson compile $(DPDK_VERBOSE_BUILD) -C . | tee $(dpdk_build_log) && \
 	deactivate
 endef
 
 define dpdk_install_cmds
 	cd $(dpdk_build_dir) && \
 	source ../dpdk-meson-venv/bin/activate && \
-	meson install && \
+	PKG_CONFIG_PATH=$(dpdk_install_dir)/lib/pkgconfig meson install && \
 	cd $(dpdk_install_dir)/lib && \
 	echo "GROUP ( $$(ls librte*.a ) )" > libdpdk.a && \
 	rm -rf librte*.so librte*.so.* dpdk/*/librte*.so dpdk/*/librte*.so.* && \

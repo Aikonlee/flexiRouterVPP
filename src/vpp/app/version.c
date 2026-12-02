@@ -81,6 +81,7 @@ show_vpe_version_command_fn (vlib_main_t * vm,
       _("Compile date", "%s", VPP_BUILD_DATE);
       _("Compile location", "%s", VPP_BUILD_TOPDIR);
       _("Compiler", "%s", vpe_compiler);
+      _("Compiled buffer headroom", "%u bytes", VLIB_BUFFER_PRE_DATA_SIZE);
       _("Current PID", "%d", getpid ());
 #undef _
     }

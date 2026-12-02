@@ -28,7 +28,7 @@ else()
   set(VLIB_BUFFER_ALIGN ${VPP_CACHE_LINE_SIZE})
 endif()
 
-set(PRE_DATA_SIZE 128 CACHE STRING "Buffer headroom size.")
+set(PRE_DATA_SIZE 256 CACHE STRING "Buffer headroom size.")
 
 if (CMAKE_BUILD_TYPE_UC STREQUAL "DEBUG")
   set(_ss 16)

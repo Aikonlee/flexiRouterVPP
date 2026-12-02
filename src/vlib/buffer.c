@@ -631,6 +631,8 @@ static clib_error_t *
 show_buffers (vlib_main_t *vm, unformat_input_t *input,
 	      vlib_cli_command_t *cmd)
 {
+  vlib_cli_output (vm, "Buffer headroom: %u bytes",
+                   VLIB_BUFFER_PRE_DATA_SIZE);
   vlib_cli_output (vm, "%U", format_vlib_buffer_pool_all, vm);
   return 0;
 }
