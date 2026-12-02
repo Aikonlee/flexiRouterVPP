@@ -207,6 +207,11 @@ dpdk_buffer_tx_offload (dpdk_device_t * xd, vlib_buffer_t * b,
   if (PREDICT_TRUE (((b->flags & VNET_BUFFER_F_OFFLOAD) | tso) == 0))
     return;
 
+  /* I211 leaves a partial checksum when TX offload does not finish.
+     Peer rx-ip4-cksum then drops the frame. Send the software checksum. */
+  if (xd->conf.disable_tx_checksum_offload)
+    return;
+
   oflags = vnet_buffer (b)->oflags;
   ip_cksum = oflags & VNET_BUFFER_OFFLOAD_F_IP_CKSUM;
   tcp_cksum = oflags & VNET_BUFFER_OFFLOAD_F_TCP_CKSUM;
