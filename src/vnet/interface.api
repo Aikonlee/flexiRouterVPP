@@ -16,6 +16,8 @@
 
 option version = "3.2.3";
 
+typedef u32 if_flexiwan_flags;
+
 import "vnet/interface_types.api";
 import "vnet/ethernet/ethernet_types.api";
 import "vnet/ip/ip_types.api";
@@ -664,6 +666,7 @@ define create_loopback
   u32 client_index;
   u32 context;
   vl_api_mac_address_t mac_address;
+  vl_api_if_flexiwan_flags_t flexiwan_flags;
 };
 
 /** \brief Create loopback interface response
@@ -692,6 +695,7 @@ define create_loopback_instance
   vl_api_mac_address_t mac_address;
   bool is_specified;
   u32 user_instance;
+  vl_api_if_flexiwan_flags_t flexiwan_flags;
 };
 
 /** \brief Create loopback interface instance response

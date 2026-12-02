@@ -56,7 +56,7 @@ install(
   COMPONENT vpp-dev
 )
 
-add_definitions(-fvisibility=hidden)
+# add_definitions(-fvisibility=hidden)  # removed: flexiWAN sideband needs exported nodes
 
 # Ensure symbols from cJSON are exported
 set_source_files_properties( cJSON.c jsonformat.c PROPERTIES
