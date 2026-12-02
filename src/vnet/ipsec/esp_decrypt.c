@@ -995,7 +995,7 @@ esp_decrypt_post_crypto (vlib_main_t *vm, vlib_node_runtime_t *node,
 
       if (is_tun)
 	{
-	  if (irt->is_protect)
+	  if (irt->is_protect && PREDICT_TRUE (next[0] != ESP_DECRYPT_NEXT_DROP))
 	    {
 	      /*
 	       * There are two encap possibilities
@@ -1013,23 +1013,18 @@ esp_decrypt_post_crypto (vlib_main_t *vm, vlib_node_runtime_t *node,
 	       * reveal the tunnel IP and then check that this matches
 	       * the configured tunnel.
 	       */
-	      const ipsec_tun_protect_t *itp;
-
-	      itp =
-		ipsec_tun_protect_get (vnet_buffer (b)->ipsec.protect_index);
-
-	      if (irt->is_tunnel) // IPSec tunnel mode
+	      if (next_header == IP_PROTOCOL_IP_IN_IP)
 		{
-		  next[0] = is_ip6 ? ESP_DECRYPT_NEXT_IP6_INPUT :
-				     ESP_DECRYPT_NEXT_IP4_INPUT;
-		}
-	      else if (next_header == IP_PROTOCOL_IP_IN_IP) // IPIP tunnel
-		{
+		  const ipsec_tun_protect_t *itp;
 		  const ip4_header_t *ip4;
 
+		  itp = ipsec_tun_protect_get (
+		    vnet_buffer (b)->ipsec.protect_index);
 		  ip4 = vlib_buffer_get_current (b);
 
-		  if (!ip46_address_is_equal_v4 (&itp->itp_tun.src,
+		  if (b->current_length < sizeof (*ip4) ||
+		      !ip46_address_is_ip4 (&itp->itp_tun.src) ||
+		      !ip46_address_is_equal_v4 (&itp->itp_tun.src,
 						 &ip4->dst_address) ||
 		      !ip46_address_is_equal_v4 (&itp->itp_tun.dst,
 						 &ip4->src_address))
@@ -1042,11 +1037,16 @@ esp_decrypt_post_crypto (vlib_main_t *vm, vlib_node_runtime_t *node,
 		}
 	      else if (next_header == IP_PROTOCOL_IPV6)
 		{
+		  const ipsec_tun_protect_t *itp;
 		  const ip6_header_t *ip6;
 
+		  itp = ipsec_tun_protect_get (
+		    vnet_buffer (b)->ipsec.protect_index);
 		  ip6 = vlib_buffer_get_current (b);
 
-		  if (!ip46_address_is_equal_v6 (&itp->itp_tun.src,
+		  if (b->current_length < sizeof (*ip6) ||
+		      ip46_address_is_ip4 (&itp->itp_tun.src) ||
+		      !ip46_address_is_equal_v6 (&itp->itp_tun.src,
 						 &ip6->dst_address) ||
 		      !ip46_address_is_equal_v6 (&itp->itp_tun.dst,
 						 &ip6->src_address))
@@ -1056,6 +1056,12 @@ esp_decrypt_post_crypto (vlib_main_t *vm, vlib_node_runtime_t *node,
 			ESP_DECRYPT_ERROR_TUN_NO_PROTO, 0, next,
 			ESP_DECRYPT_NEXT_DROP, pd->sa_index);
 		    }
+		}
+	      else
+		{
+		  esp_decrypt_set_next_index (
+		    b, node, vm->thread_index, ESP_DECRYPT_ERROR_TUN_NO_PROTO,
+		    0, next, ESP_DECRYPT_NEXT_DROP, pd->sa_index);
 		}
 	    }
 	}

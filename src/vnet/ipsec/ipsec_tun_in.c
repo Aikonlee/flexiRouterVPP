@@ -318,10 +318,10 @@ ipsec_tun_protect_input_inline (vlib_main_t * vm, vlib_node_runtime_t * node,
       vnet_buffer (b[0])->ipsec.protect_index = itr0.tun_index;
 
       sw_if_index0 = itr0.sw_if_index;
-      vnet_buffer (b[0])->sw_if_index[VLIB_RX] = sw_if_index0;
 
       if (PREDICT_FALSE (!vnet_sw_interface_is_admin_up (vnm, sw_if_index0)))
 	{
+	  vnet_buffer (b[0])->sw_if_index[VLIB_RX] = sw_if_index0;
 	  vlib_increment_combined_counter
 	    (drop_counter, thread_index, sw_if_index0, 1, len0);
 	  n_disabled++;
@@ -332,23 +332,39 @@ ipsec_tun_protect_input_inline (vlib_main_t * vm, vlib_node_runtime_t * node,
 	}
       else
 	{
-	  if (PREDICT_TRUE (sw_if_index0 == last_sw_if_index))
+	  /*
+	   * When IPSEC_PROTECT_ENCAPED is set (tunnel-mode SA protecting an
+	   * encapsulated tunnel such as GRE/IPIP), the decrypted payload is
+	   * still an underlay tunnel-IP packet that must traverse ip4/ip6
+	   * input/lookup/local on the underlay RX interface to reach the
+	   * tunnel decap node (e.g. gre4-input). That decap node sets
+	   * sw_if_index[VLIB_RX] to the tunnel interface and increments its
+	   * RX counters. Overwriting sw_if_index[VLIB_RX] here would send
+	   * the underlay tunnel-IP packet into ip4-input on an L2 tunnel
+	   * (e.g. GRE TEB), dropping it at ip4-not-enabled.
+	   */
+	  if (!(itr0.flags & IPSEC_PROTECT_ENCAPED))
 	    {
-	      n_packets++;
-	      n_bytes += len0;
-	    }
-	  else
-	    {
-	      if (n_packets && !(itr0.flags & IPSEC_PROTECT_ENCAPED))
-		{
-		  vlib_increment_combined_counter
-		    (rx_counter, thread_index, last_sw_if_index,
-		     n_packets, n_bytes);
-		}
+	      vnet_buffer (b[0])->sw_if_index[VLIB_RX] = sw_if_index0;
 
-	      last_sw_if_index = sw_if_index0;
-	      n_packets = 1;
-	      n_bytes = len0;
+	      if (PREDICT_TRUE (sw_if_index0 == last_sw_if_index))
+		{
+		  n_packets++;
+		  n_bytes += len0;
+		}
+	      else
+		{
+		  if (n_packets)
+		    {
+		      vlib_increment_combined_counter
+			(rx_counter, thread_index, last_sw_if_index,
+			 n_packets, n_bytes);
+		    }
+
+		  last_sw_if_index = sw_if_index0;
+		  n_packets = 1;
+		  n_bytes = len0;
+		}
 	    }
 
 	  //IPSEC_TUN_PROTECT_NEXT_DECRYPT;
@@ -388,7 +404,7 @@ ipsec_tun_protect_input_inline (vlib_main_t * vm, vlib_node_runtime_t * node,
       n_left_from -= 1;
     }
 
-  if (n_packets && !(itr0.flags & IPSEC_PROTECT_ENCAPED))
+  if (n_packets)
     vlib_increment_combined_counter (rx_counter,
 				     thread_index,
 				     last_sw_if_index, n_packets, n_bytes);
